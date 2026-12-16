@@ -134,7 +134,7 @@ Os CPFs dos testes são números de exemplo, sem ligação com o nome ou os dado
 Cada etapa termina com `dotnet test` passando e um commit.
 
 - [x] 1. Criar a solução, os projetos e o `.gitignore`
-- [ ] 2. Domain e seus testes
+- [x] 2. Domain e seus testes
 - [ ] 3. Casos de uso e seus testes
 - [ ] 4. PostgreSQL com EF Core e migrations
 - [ ] 5. Controllers, tratamento de erros e Swagger
