@@ -135,7 +135,7 @@ Cada etapa termina com `dotnet test` passando e um commit.
 
 - [x] 1. Criar a solução, os projetos e o `.gitignore`
 - [x] 2. Domain e seus testes
-- [ ] 3. Casos de uso e seus testes
+- [x] 3. Casos de uso e seus testes
 - [ ] 4. PostgreSQL com EF Core e migrations
 - [ ] 5. Controllers, tratamento de erros e Swagger
 - [ ] 6. Cache com Redis
