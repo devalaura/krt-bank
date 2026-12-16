@@ -31,11 +31,12 @@ O time de Onboarding do banco KRT precisa de uma API para gerenciar as contas do
 
 - É possível alterar o nome do titular, o status ou ambos. O que não for enviado permanece como está.
 - Com nome sem sobrenome, status inválido ou nenhum campo enviado, a alteração é recusada.
+- Se os valores enviados forem iguais aos atuais, a alteração é aceita e retorna a conta como está, sem registrar alteração nem gerar aviso.
 - Com um ID inexistente, informa que a conta não foi encontrada.
 
 ### 4. Deletar conta
 
-- A exclusão é lógica: o registro permanece no banco com a data da exclusão.
+- A exclusão é lógica: o registro permanece no banco com a data da exclusão e com o status Inativa.
 - Para quem usa a API, a conta deixa de existir: não pode mais ser consultada, alterada nem excluída de novo.
 - Com um ID inexistente, informa que a conta não foi encontrada.
 
@@ -45,7 +46,7 @@ O time de Onboarding do banco KRT precisa de uma API para gerenciar as contas do
 - Cada área recebe o aviso de forma independente: a falha de uma não afeta as outras.
 - Uma nova área pode passar a receber avisos sem mudança nesta API.
 - Se o serviço de avisos estiver fora do ar, o aviso é enviado quando ele voltar.
-- Uma operação recusada não gera aviso.
+- Uma operação recusada não gera aviso, nem uma alteração que não muda nada.
 
 ### 6. Evitar consultas repetidas ao banco
 
@@ -68,6 +69,9 @@ O time de Onboarding do banco KRT precisa de uma API para gerenciar as contas do
 | Inativa x excluída | São diferentes | A inativa continua visível e pode ser reativada. A excluída não |
 | Status inicial | Ativa | O enunciado não prevê etapa de aprovação |
 | Alteração de CPF | Não permitida | O CPF identifica o titular |
+| CPF nas respostas | Mascarado, como `***.456.789-**` | Reduz a exposição de dado pessoal |
+| Status na exclusão | Passa para Inativa | A conta excluída não fica registrada como Ativa |
+| Alteração sem mudança | Aceita, sem aviso | O aviso representa algo que de fato mudou |
 
 ## Fora do escopo
 

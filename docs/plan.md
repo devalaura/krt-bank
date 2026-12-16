@@ -39,7 +39,24 @@ Casos de uso: `CreateAccount`, `GetAccount`, `UpdateAccount` e `DeleteAccount`.
 
 O `{id}` é o GUID da conta.
 
-No PATCH, um campo ausente ou nulo não é alterado. Sem nenhum campo, retorna 400.
+No PATCH, um campo ausente ou nulo não é alterado. Sem nenhum campo, retorna 400. Se os valores enviados forem iguais aos atuais, retorna 200 com a conta como está, sem mudar `UpdatedAt` e sem gerar evento.
+
+O `status` é uma string, `"Active"` ou `"Inactive"`, sem diferenciar maiúsculas na entrada. Qualquer outro valor retorna 400. Nas respostas, sai sempre como `"Active"` ou `"Inactive"`.
+
+O 201 do POST, o 200 do GET e o 200 do PATCH devolvem a conta no mesmo formato:
+
+```json
+{
+  "id": "guid",
+  "holderName": "Maria da Silva",
+  "cpf": "***.456.789-**",
+  "status": "Active",
+  "createdAt": "2026-12-16T13:20:00Z",
+  "updatedAt": null
+}
+```
+
+O CPF sai sempre mascarado, mostrando só os seis dígitos do meio.
 
 Os erros usam o formato `ProblemDetails`, gerado em um único ponto da Api. Os erros 500 e 503 trazem só uma mensagem genérica, e o detalhe vai para o log.
 
@@ -58,7 +75,7 @@ Os erros usam o formato `ProblemDetails`, gerado em um único ponto da Api. Os e
 
 O PostgreSQL exige aspas em nomes com maiúsculas, como em `SELECT "HolderName" FROM "Accounts"`. O EF Core já faz isso. O cuidado vale só para SQL escrito à mão.
 
-**Exclusão lógica:** `DELETE` preenche `DeletedAt`. Um filtro global do EF Core esconde as contas excluídas de todas as consultas.
+**Exclusão lógica:** `DELETE` preenche `DeletedAt` e muda o `Status` para `Inactive`. Um filtro global do EF Core esconde as contas excluídas de todas as consultas.
 
 **CPF único:** o índice considera só as contas com `DeletedAt` vazio. Ele garante a regra mesmo com duas requisições simultâneas. A violação do índice também retorna 409.
 
@@ -77,6 +94,8 @@ São três: `AccountCreated`, `AccountUpdated` e `AccountDeleted`.
 ```
 
 O evento não leva nome nem CPF. A área que precisar de mais dados consulta a API pelo ID.
+
+O `status` é o da conta depois da operação. No `AccountDeleted`, é sempre `Inactive`.
 
 Fluxo com Outbox:
 
@@ -99,12 +118,12 @@ O worker remove a chave uma segunda vez. Isso corrige os casos em que a primeira
 
 ## Testes unitários
 
-- **Cpf:** válido, com máscara, dígito errado, dígitos repetidos, vazio.
+- **Cpf:** válido, com máscara, dígito errado, dígitos repetidos, vazio, formato mascarado para exibição.
 - **FullName:** nome e sobrenome, só o primeiro nome, vazio, com acento, com espaços extras.
-- **Account:** nasce Active, altera nome, ativa, inativa e marca a exclusão.
+- **Account:** nasce Active, altera nome, ativa, inativa, marca a exclusão e passa para Inactive ao ser excluída.
 - **CreateAccount:** grava a conta e o evento. CPF repetido é recusado sem gerar evento.
 - **GetAccount:** com cache não chama o repositório. Sem cache, busca no banco e grava no cache. Com o cache fora do ar, retorna pelo banco.
-- **UpdateAccount:** altera só os campos enviados, remove do cache e gera o evento. Sem nenhum campo, é recusado.
+- **UpdateAccount:** altera só os campos enviados, remove do cache e gera o evento. Sem nenhum campo, é recusado. Com valores iguais aos atuais, não altera nada e não gera evento.
 - **DeleteAccount:** marca a exclusão sem apagar o registro, remove do cache e gera o evento.
 - **UpdateAccount e DeleteAccount com ID inexistente:** não alteram nada e não geram evento.
 
@@ -114,7 +133,7 @@ Os CPFs dos testes são números de exemplo, sem ligação com o nome ou os dado
 
 Cada etapa termina com `dotnet test` passando e um commit.
 
-- [ ] 1. Criar a solução, os projetos e o `.gitignore`
+- [x] 1. Criar a solução, os projetos e o `.gitignore`
 - [ ] 2. Domain e seus testes
 - [ ] 3. Casos de uso e seus testes
 - [ ] 4. PostgreSQL com EF Core e migrations
