@@ -1,4 +1,3 @@
-using System.Globalization;
 using KRT.Application.Abstractions;
 using KRT.Application.Accounts;
 using KRT.Application.Exceptions;
@@ -32,7 +31,7 @@ public class GetAccountTests
     public async Task ExecuteAsync_CacheHit_DoesNotCallRepository()
     {
         var cached = AccountResponse.From(_account);
-        _cache.GetAsync<AccountResponse>(Key, Arg.Any<CancellationToken>()).Returns(cached);
+        _cache.GetAsync<CachedAccount>(Key, Arg.Any<CancellationToken>()).Returns(new CachedAccount(cached));
 
         var response = await ExecuteAsync();
 
@@ -41,7 +40,17 @@ public class GetAccountTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_CacheMiss_ReadsRepositoryAndCachesUntilMidnight()
+    public async Task ExecuteAsync_CachedAsDeleted_ThrowsWithoutCallingRepository()
+    {
+        _cache.GetAsync<CachedAccount>(Key, Arg.Any<CancellationToken>()).Returns(new CachedAccount(null));
+
+        await Assert.ThrowsAsync<AccountNotFoundException>(ExecuteAsync);
+
+        Assert.Empty(_repository.ReceivedCalls());
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_CacheMiss_ReadsRepositoryAndFillsEmptyKeyUntilMidnight()
     {
         SetupAccount();
 
@@ -49,15 +58,20 @@ public class GetAccountTests
 
         Assert.Equal(AccountResponse.From(_account), response);
         Assert.Equal("***.982.247-**", response.Cpf);
-        await _cache.Received(1).SetAsync(
-            Key, response, new DateTimeOffset(2026, 12, 17, 3, 0, 0, TimeSpan.Zero), Arg.Any<CancellationToken>());
+        await _cache.Received(1).SetIfAbsentAsync(
+            Key,
+            new CachedAccount(response),
+            new DateTimeOffset(2026, 12, 17, 3, 0, 0, TimeSpan.Zero),
+            Arg.Any<CancellationToken>());
+        await _cache.DidNotReceive().SetAsync(
+            Arg.Any<string>(), Arg.Any<CachedAccount>(), Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
     public async Task ExecuteAsync_CacheReadFails_ReturnsFromRepository()
     {
         SetupAccount();
-        _cache.GetAsync<AccountResponse>(Key, Arg.Any<CancellationToken>())
+        _cache.GetAsync<CachedAccount>(Key, Arg.Any<CancellationToken>())
             .ThrowsAsync(new InvalidOperationException());
 
         var response = await ExecuteAsync();
@@ -69,7 +83,7 @@ public class GetAccountTests
     public async Task ExecuteAsync_CacheWriteFails_ReturnsFromRepository()
     {
         SetupAccount();
-        _cache.SetAsync(Key, Arg.Any<AccountResponse>(), Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>())
+        _cache.SetIfAbsentAsync(Key, Arg.Any<CachedAccount>(), Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>())
             .ThrowsAsync(new InvalidOperationException());
 
         var response = await ExecuteAsync();
@@ -81,7 +95,7 @@ public class GetAccountTests
     public async Task ExecuteAsync_CacheTimesOut_ReturnsFromRepository()
     {
         SetupAccount();
-        _cache.GetAsync<AccountResponse>(Key, Arg.Any<CancellationToken>())
+        _cache.GetAsync<CachedAccount>(Key, Arg.Any<CancellationToken>())
             .ThrowsAsync(new TaskCanceledException());
 
         var response = await ExecuteAsync();
@@ -94,32 +108,9 @@ public class GetAccountTests
     {
         await Assert.ThrowsAsync<AccountNotFoundException>(ExecuteAsync);
 
-        await _cache.DidNotReceive().SetAsync(
-            Arg.Any<string>(), Arg.Any<AccountResponse>(), Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>());
+        await _cache.DidNotReceive().SetIfAbsentAsync(
+            Arg.Any<string>(), Arg.Any<CachedAccount>(), Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>());
     }
-
-    [Theory]
-    [InlineData("2026-12-16T13:20:00Z", "2026-12-17T03:00:00Z")]
-    [InlineData("2026-12-17T02:30:00Z", "2026-12-17T03:00:00Z")]
-    [InlineData("2026-12-17T03:00:00Z", "2026-12-18T03:00:00Z")]
-    public void NextMidnightInBrasilia_ReturnsStartOfNextDay(string now, string expected)
-    {
-        var result = GetAccount.NextMidnightInBrasilia(Parse(now));
-
-        Assert.Equal(Parse(expected), result);
-    }
-
-    [Fact]
-    public void NextMidnightInBrasilia_MidnightSkippedByDaylightSaving_DoesNotThrow()
-    {
-        var now = Parse("2018-11-03T15:00:00Z");
-
-        var result = GetAccount.NextMidnightInBrasilia(now);
-
-        Assert.True(result > now);
-    }
-
-    private static DateTimeOffset Parse(string value) => DateTimeOffset.Parse(value, CultureInfo.InvariantCulture);
 
     private void SetupAccount() =>
         _repository.GetByIdAsync(_account.Id, Arg.Any<CancellationToken>()).Returns(_account);

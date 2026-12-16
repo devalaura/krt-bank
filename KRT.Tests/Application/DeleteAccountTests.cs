@@ -13,6 +13,7 @@ public class DeleteAccountTests
 {
     private static readonly DateTimeOffset CreatedAt = new(2026, 12, 16, 13, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset Now = CreatedAt.AddHours(1);
+    private static readonly DateTimeOffset NextMidnight = new(2026, 12, 17, 3, 0, 0, TimeSpan.Zero);
 
     private readonly IAccountRepository _repository = Substitute.For<IAccountRepository>();
     private readonly ICacheService _cache = Substitute.For<ICacheService>();
@@ -31,7 +32,7 @@ public class DeleteAccountTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_ExistingAccount_SavesLogicalDeletionAndRemovesCache()
+    public async Task ExecuteAsync_ExistingAccount_SavesLogicalDeletionAndCachesDeletedMarker()
     {
         await _deleteAccount.ExecuteAsync(_account.Id, CancellationToken.None);
 
@@ -41,8 +42,18 @@ public class DeleteAccountTests
         Received.InOrder(() =>
         {
             _repository.UpdateAsync(_account, Arg.Any<CancellationToken>());
-            _cache.RemoveAsync($"account:{_account.Id}", Arg.Any<CancellationToken>());
+            _cache.SetAsync($"account:{_account.Id}", new CachedAccount(null), NextMidnight, CancellationToken.None);
         });
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ClockBehindLastChange_UsesLastChangeTime()
+    {
+        _timeProvider.GetUtcNow().Returns(CreatedAt.AddMilliseconds(-5));
+
+        await _deleteAccount.ExecuteAsync(_account.Id, CancellationToken.None);
+
+        Assert.Equal(CreatedAt, _account.DeletedAt);
     }
 
     [Fact]
@@ -56,9 +67,9 @@ public class DeleteAccountTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_CacheRemoveFails_DoesNotFail()
+    public async Task ExecuteAsync_CacheWriteFails_DoesNotFail()
     {
-        _cache.RemoveAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+        _cache.SetAsync(Arg.Any<string>(), Arg.Any<CachedAccount>(), Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>())
             .ThrowsAsync(new InvalidOperationException());
 
         await _deleteAccount.ExecuteAsync(_account.Id, CancellationToken.None);

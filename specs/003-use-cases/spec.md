@@ -26,15 +26,15 @@ Fora: EF Core, Redis, RabbitMQ, Outbox/worker, controllers, mapeamento HTTP (fei
 
 ### User Story 2 - Consultar conta (Priority: P1)
 
-1. **Given** a conta está no cache, **When** executa, **Then** retorna do cache e não chama o repositório.
-2. **Given** a conta não está no cache, **When** executa, **Then** busca no repositório e grava `AccountResponse` no cache com chave `account:{id}` e validade até a próxima meia-noite de Brasília.
+1. **Given** a conta está no cache, **When** executa, **Then** retorna do cache e não chama o repositório; se o cache marca a conta como excluída, lança `AccountNotFoundException`.
+2. **Given** a conta não está no cache, **When** executa, **Then** busca no repositório e grava `AccountResponse` no cache com chave `account:{id}` e validade até a próxima meia-noite de Brasília, só se a chave ainda estiver vazia.
 3. **Given** o cache lança erro (leitura ou gravação), **When** executa, **Then** retorna pelo repositório, sem falhar.
 4. **Given** um ID inexistente, **When** executa, **Then** lança `AccountNotFoundException` e não grava no cache.
 
 ### User Story 3 - Atualizar conta (Priority: P1)
 
-1. **Given** só o nome, **When** executa, **Then** altera só o nome, chama `UpdateAsync`, remove `account:{id}` do cache e a conta tem um `AccountUpdated`.
-2. **Given** só o status (`"inactive"`, sem diferenciar maiúsculas), **When** executa, **Then** altera só o status.
+1. **Given** só o nome, **When** executa, **Then** altera só o nome, chama `UpdateAsync`, grava a resposta nova em `account:{id}` e a conta tem um `AccountUpdated`.
+2. **Given** só o status (`"inactive"`, sem diferenciar maiúsculas e ignorando espaços nas pontas), **When** executa, **Then** altera só o status.
 3. **Given** nenhum campo, **When** executa, **Then** lança `ValidationException` sem acessar o repositório.
 4. **Given** status diferente de `Active`/`Inactive` (inclusive números como `"1"`), **When** executa, **Then** lança `ValidationException`.
 5. **Given** valores iguais aos atuais, **When** executa, **Then** retorna a conta como está, não chama `UpdateAsync`, não mexe no cache e não há evento.
@@ -42,14 +42,16 @@ Fora: EF Core, Redis, RabbitMQ, Outbox/worker, controllers, mapeamento HTTP (fei
 
 ### User Story 4 - Excluir conta (Priority: P1)
 
-1. **Given** uma conta existente, **When** executa, **Then** chama `UpdateAsync` (nunca apaga), a conta fica com `DeletedAt` e `Inactive`, tem um `AccountDeleted` e `account:{id}` é removido do cache.
+1. **Given** uma conta existente, **When** executa, **Then** chama `UpdateAsync` (nunca apaga), a conta fica com `DeletedAt` e `Inactive`, tem um `AccountDeleted` e `account:{id}` passa a marcar a conta como excluída.
 2. **Given** um ID inexistente, **When** executa, **Then** lança `AccountNotFoundException` e não altera nada.
 
 ### Edge Cases
 
-- Falha ao remover do cache após Update/Delete não falha a operação: é registrada no log (o worker da etapa 7 remove de novo).
+- Falha ao gravar no cache após Update/Delete não falha a operação: tenta de novo uma vez e, se falhar, é registrada no log (o worker da etapa 7 atualiza o cache de novo).
+- Um GET que leu o banco antes de um Update/Delete não sobrescreve no cache o que o Update/Delete gravou.
 - O cache nunca guarda o CPF completo.
-- A data usada nas operações vem de `TimeProvider`.
+- A data usada nas operações vem de `TimeProvider`, mas nunca é anterior à última alteração da conta (relógios de instâncias diferentes).
+- Sem dados de fuso no host, Brasília é UTC-3 fixo.
 
 ## Requirements *(mandatory)*
 
@@ -62,7 +64,7 @@ Fora: EF Core, Redis, RabbitMQ, Outbox/worker, controllers, mapeamento HTTP (fei
 - **FR-005**: `AccountResponse` MUST ter `Id`, `HolderName`, `Cpf` mascarado, `Status` como `"Active"`/`"Inactive"`, `CreatedAt`, `UpdatedAt`.
 - **FR-006**: `GetAccount` MUST usar cache com chave `account:{id}`, valor `AccountResponse` e validade até a próxima meia-noite de Brasília, calculada no caso de uso com `TimeProvider`.
 - **FR-007**: Falha do cache MUST NOT falhar nenhum caso de uso.
-- **FR-008**: `UpdateAccount` e `DeleteAccount` MUST remover `account:{id}` do cache depois de salvar.
+- **FR-008**: `UpdateAccount` e `DeleteAccount` MUST sobrescrever `account:{id}` depois de salvar (resposta nova ou marca de excluída), e `GetAccount` MUST gravar só em chave vazia, para que um GET concorrente não devolva ao cache a versão antiga.
 - **FR-009**: Operação recusada ou sem mudança MUST NOT chamar `AddAsync`/`UpdateAsync`.
 - **FR-010**: `IEventPublisher` MUST ser declarada na Application para uso futuro do worker; nenhum caso de uso a chama.
 - **FR-011**: Testes MUST usar NSubstitute e não acessar banco, cache real, mensageria nem rede.

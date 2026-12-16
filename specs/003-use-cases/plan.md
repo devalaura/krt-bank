@@ -39,7 +39,9 @@ KRT.Application/
 │   ├── CreateAccountRequest.cs
 │   ├── UpdateAccountRequest.cs
 │   ├── AccountResponse.cs
-│   └── AccountCacheKey.cs
+│   ├── AccountCache.cs
+│   ├── CachedAccount.cs
+│   └── ChangeTime.cs
 ├── Abstractions/
 │   ├── ICacheService.cs
 │   └── IEventPublisher.cs
@@ -52,7 +54,8 @@ KRT.Tests/Application/
 ├── CreateAccountTests.cs
 ├── GetAccountTests.cs
 ├── UpdateAccountTests.cs
-└── DeleteAccountTests.cs
+├── DeleteAccountTests.cs
+└── AccountCacheTests.cs
 ```
 
 ### Contratos
@@ -70,6 +73,7 @@ public interface ICacheService
 {
     Task<T?> GetAsync<T>(string key, CancellationToken ct);
     Task SetAsync<T>(string key, T value, DateTimeOffset expiresAt, CancellationToken ct);
+    Task<bool> SetIfAbsentAsync<T>(string key, T value, DateTimeOffset expiresAt, CancellationToken ct); // Redis SET NX
     Task RemoveAsync(string key, CancellationToken ct);
 }
 
@@ -78,7 +82,17 @@ public interface IEventPublisher
     Task PublishAsync(IDomainEvent domainEvent, CancellationToken ct);
 }
 
-internal static class AccountCacheKey { public static string For(Guid id) => $"account:{id}"; }
+internal sealed record CachedAccount(AccountResponse? Account); // Account null = conta excluída
+
+internal static class AccountCache
+{
+    public static string Key(Guid id) => $"account:{id}";
+    public static DateTimeOffset NextMidnightInBrasilia(DateTimeOffset now);
+    public static Task WriteAfterChangeAsync(this ICacheService cache, Guid id, CachedAccount entry,
+                                             DateTimeOffset now, ILogger logger);
+}
+
+internal static class ChangeTime { public static DateTimeOffset For(Account account, TimeProvider time); }
 ```
 
 Exceções: `ValidationException(string message)`, `AccountNotFoundException(Guid id)` com mensagem `"Account not found."`, `DuplicateCpfException()` com `"An account with this CPF already exists."` (sem o CPF na mensagem).
@@ -92,21 +106,25 @@ Todos recebem por construtor o que usam, entre `IAccountRepository`, `ICacheServ
   2. `ExistsByCpfAsync` → `DuplicateCpfException`.
   3. `Account.Create(name, cpf, time.GetUtcNow())`; `AddAsync`; retorna `AccountResponse.From`.
 - **GetAccount.ExecuteAsync(Guid id, ct) → AccountResponse**
-  1. `cache.GetAsync<AccountResponse>(key)` dentro de try/catch; hit → retorna.
+  1. `cache.GetAsync<CachedAccount>(key)` dentro de try/catch; hit com conta → retorna; hit com marca de excluída → `AccountNotFoundException`.
   2. `GetByIdAsync`; nulo → `AccountNotFoundException`.
-  3. `cache.SetAsync(key, response, NextMidnightInBrasilia(now))` em try/catch; retorna.
-  - `NextMidnightInBrasilia`: converte `now` para `America/Sao_Paulo` (`TimeZoneInfo.FindSystemTimeZoneById`), pega a data seguinte às 00:00 local e converte de volta para `DateTimeOffset`. Método `internal static` testável.
+  3. `cache.SetIfAbsentAsync(key, new CachedAccount(response), NextMidnightInBrasilia(now))` em try/catch; retorna. Só preenche chave vazia: se um PATCH/DELETE gravou a chave depois que este GET leu o banco, a gravação dele prevalece.
+  - `NextMidnightInBrasilia` (em `AccountCache`): converte `now` para `America/Sao_Paulo`, pega a data seguinte às 00:00 local e converte de volta para `DateTimeOffset`. O fuso é resolvido na primeira chamada; sem dados de fuso no host (ex.: imagem Alpine sem `tzdata`), usa UTC-3 fixo, que é o horário de Brasília desde 2019.
 - **UpdateAccount.ExecuteAsync(Guid id, UpdateAccountRequest, ct) → AccountResponse**
   1. Ambos nulos → `ValidationException("At least one field must be provided.")`.
-  2. Nome → `FullName.Create`; status → só `"Active"`/`"Inactive"` (case-insensitive, comparação de string explícita, sem `Enum.TryParse`, para recusar `"1"`) senão `ValidationException("Status must be Active or Inactive.")`. Validação antes de ir ao repositório.
+  2. Nome → `FullName.Create`; status → só `"Active"`/`"Inactive"` (case-insensitive, ignorando espaços nas pontas, comparação de string explícita, sem `Enum.TryParse`, para recusar `"1"`) senão `ValidationException("Status must be Active or Inactive.")`. Validação antes de ir ao repositório.
   3. `GetByIdAsync` → `AccountNotFoundException`.
-  4. `account.Update(name, status, now)`; se `false`, retorna sem salvar e sem mexer no cache.
-  5. `UpdateAsync`; `RemoveAsync(key)` em try/catch; retorna.
+  4. `now = ChangeTime.For(account, time)`; `account.Update(name, status, now)`; se `false`, retorna sem salvar e sem mexer no cache.
+  5. `UpdateAsync`; `WriteAfterChangeAsync(id, new CachedAccount(response), now)`; retorna.
 - **DeleteAccount.ExecuteAsync(Guid id, ct)**
   1. `GetByIdAsync` → `AccountNotFoundException`.
-  2. `account.Delete(now)`; `UpdateAsync`; `RemoveAsync(key)` em try/catch.
+  2. `now = ChangeTime.For(account, time)`; `account.Delete(now)`; `UpdateAsync`; `WriteAfterChangeAsync(id, new CachedAccount(null), now)`.
 
-Falhas do cache: `catch (Exception ex)` exceto `OperationCanceledException`; `logger.LogWarning(ex, "Cache unavailable for account {AccountId}", id)`.
+`ChangeTime.For`: o maior entre `time.GetUtcNow()` e `UpdatedAt ?? CreatedAt`, para que um relógio de instância alguns milissegundos atrasado não recuse um pedido válido.
+
+`WriteAfterChangeAsync`: sobrescreve a chave (`SetAsync`) até a próxima meia-noite com `CancellationToken.None` (roda depois de salvar); tenta duas vezes; se as duas falharem, registra `LogError` e não falha o caso de uso.
+
+Falhas de leitura/gravação no `GetAccount`: `catch (Exception ex)` exceto quando o pedido foi cancelado; `logger.LogWarning(ex, "Cache unavailable for account {AccountId}", id)`.
 
 ### Decisões
 
@@ -119,16 +137,19 @@ Falhas do cache: `catch (Exception ex)` exceto `OperationCanceledException`; `lo
 | Classes concretas com `ExecuteAsync`, sem interface por caso de uso | Plano (mais simples; NSubstitute substitui as dependências, não o caso de uso) |
 | Validação da entrada antes do repositório | Plano: recusa não toca no banco |
 | Status aceito só como texto `Active`/`Inactive` | `docs/plan.md` |
-| Fuso `America/Sao_Paulo` em vez de offset fixo -03:00 | Plano: correto se o horário de verão voltar |
+| Fuso `America/Sao_Paulo` em vez de offset fixo -03:00 | Plano: correto se o horário de verão voltar; UTC-3 fixo só se o host não tiver o fuso |
+| PATCH/DELETE sobrescrevem o cache (resposta nova ou marca de excluída) e o GET só grava em chave vazia | Revisão do PR #2: remover a chave deixava um GET concorrente gravar a versão antiga até a meia-noite |
+| Data da alteração nunca anterior à última alteração | Revisão do PR #2: relógios de instâncias diferentes |
 
 ## Testes (KRT.Tests/Application)
 
 Adicionar `NSubstitute` ao KRT.Tests. `TimeProvider` substituído com `Substitute.For<TimeProvider>()` e `GetUtcNow().Returns(...)`. CPFs de exemplo gerados por algoritmo.
 
 - **CreateAccount**: grava a conta com `AccountCreated`; nome inválido e CPF inválido não consultam o repositório; CPF repetido lança `DuplicateCpfException` sem `AddAsync`; resposta com CPF mascarado.
-- **GetAccount**: hit não chama o repositório; miss busca e grava com chave e validade certas; `GetAsync` e `SetAsync` lançando → retorna pelo banco; ID inexistente lança e não grava; `NextMidnightInBrasilia` (ex.: 2026-12-16T13:20Z → 2026-12-17T03:00Z; 2026-12-17T02:30Z → 2026-12-17T03:00Z; 2026-12-17T03:00Z → 2026-12-18T03:00Z).
-- **UpdateAccount**: só nome; só status (case-insensitive); ambos → um evento; nenhum campo; status inválido e `"1"`; nome inválido; valores iguais não salvam, não removem do cache e não geram evento; ID inexistente; falha no `RemoveAsync` não falha.
-- **DeleteAccount**: chama `UpdateAsync` com `DeletedAt` e `Inactive` e `AccountDeleted`; remove do cache; ID inexistente não altera nada; falha no `RemoveAsync` não falha.
+- **GetAccount**: hit não chama o repositório; marca de excluída → `AccountNotFoundException` sem repositório; miss busca e grava com `SetIfAbsentAsync`, chave e validade certas; `GetAsync` e `SetIfAbsentAsync` lançando → retorna pelo banco; ID inexistente lança e não grava.
+- **AccountCache**: `NextMidnightInBrasilia` (2026-12-16T13:20Z → 2026-12-17T03:00Z; 2026-12-17T02:30Z → 2026-12-17T03:00Z; 2026-12-17T03:00Z → 2026-12-18T03:00Z; 2018-11-03T15:00Z → 2018-11-04T03:00Z, meia-noite pulada pelo horário de verão); fallback UTC-3; `WriteAfterChangeAsync` tenta de novo uma vez e nunca lança.
+- **UpdateAccount**: só nome (grava a resposta nova no cache depois de salvar); só status (case-insensitive, com espaços); ambos → um evento; nenhum campo; status inválido, vazio e `"1"`; nome inválido; valores iguais não salvam, não mexem no cache e não geram evento; relógio atrasado usa a data da última alteração; ID inexistente; falha no cache não falha.
+- **DeleteAccount**: chama `UpdateAsync` com `DeletedAt` e `Inactive` e `AccountDeleted`; grava a marca de excluída no cache; relógio atrasado usa a data da última alteração; ID inexistente não altera nada; falha no cache não falha.
 
 ## Complexity Tracking
 

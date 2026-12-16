@@ -14,10 +14,11 @@ public class DeleteAccount(
     public async Task ExecuteAsync(Guid id, CancellationToken ct)
     {
         var account = await repository.GetByIdAsync(id, ct) ?? throw new AccountNotFoundException(id);
+        var now = ChangeTime.For(account, timeProvider);
 
-        account.Delete(timeProvider.GetUtcNow());
+        account.Delete(now);
 
         await repository.UpdateAsync(account, ct);
-        await cache.RemoveAccountAsync(id, logger);
+        await cache.WriteAfterChangeAsync(id, new CachedAccount(null), now, logger);
     }
 }

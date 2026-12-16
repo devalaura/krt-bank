@@ -11,16 +11,14 @@ public class GetAccount(
     TimeProvider timeProvider,
     ILogger<GetAccount> logger)
 {
-    private static readonly TimeZoneInfo Brasilia = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
-
     public async Task<AccountResponse> ExecuteAsync(Guid id, CancellationToken ct)
     {
-        var key = AccountCacheKey.For(id);
+        var key = AccountCache.Key(id);
         var cached = await ReadCacheAsync(key, id, ct);
 
         if (cached is not null)
         {
-            return cached;
+            return cached.Account ?? throw new AccountNotFoundException(id);
         }
 
         var account = await repository.GetByIdAsync(id, ct) ?? throw new AccountNotFoundException(id);
@@ -30,24 +28,11 @@ public class GetAccount(
         return response;
     }
 
-    internal static DateTimeOffset NextMidnightInBrasilia(DateTimeOffset now)
-    {
-        var midnight = TimeZoneInfo.ConvertTime(now, Brasilia).Date.AddDays(1);
-
-        // Daylight saving time in Brazil used to start at midnight, which then did not exist.
-        if (Brasilia.IsInvalidTime(midnight))
-        {
-            midnight = midnight.AddHours(1);
-        }
-
-        return new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(midnight, Brasilia), TimeSpan.Zero);
-    }
-
-    private async Task<AccountResponse?> ReadCacheAsync(string key, Guid id, CancellationToken ct)
+    private async Task<CachedAccount?> ReadCacheAsync(string key, Guid id, CancellationToken ct)
     {
         try
         {
-            return await cache.GetAsync<AccountResponse>(key, ct);
+            return await cache.GetAsync<CachedAccount>(key, ct);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
@@ -57,12 +42,14 @@ public class GetAccount(
         }
     }
 
+    // Only fills an empty key: if an update or delete wrote the entry after this request read
+    // the database, that newer entry wins.
     private async Task WriteCacheAsync(string key, AccountResponse response, CancellationToken ct)
     {
         try
         {
-            var expiresAt = NextMidnightInBrasilia(timeProvider.GetUtcNow());
-            await cache.SetAsync(key, response, expiresAt, ct);
+            var expiresAt = AccountCache.NextMidnightInBrasilia(timeProvider.GetUtcNow());
+            await cache.SetIfAbsentAsync(key, new CachedAccount(response), expiresAt, ct);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {

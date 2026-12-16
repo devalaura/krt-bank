@@ -13,7 +13,7 @@
 
 - [x] T004 [P] Criar `ICacheService` e `IEventPublisher` em `KRT.Application/Abstractions/` (FR-010)
 - [x] T005 [P] Criar `ValidationException`, `AccountNotFoundException`, `DuplicateCpfException` em `KRT.Application/Exceptions/` (FR-004)
-- [x] T006 [P] Criar `CreateAccountRequest`, `UpdateAccountRequest`, `AccountResponse` (com `From`) e `AccountCacheKey` em `KRT.Application/Accounts/` (FR-005)
+- [x] T006 [P] Criar `CreateAccountRequest`, `UpdateAccountRequest`, `AccountResponse` (com `From`) e `AccountCache`/`CachedAccount` em `KRT.Application/Accounts/` (FR-005)
 
 ## Phase 3: US1 - Criar conta (P1)
 

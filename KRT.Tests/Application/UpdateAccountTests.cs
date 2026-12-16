@@ -14,6 +14,7 @@ public class UpdateAccountTests
 {
     private static readonly DateTimeOffset CreatedAt = new(2026, 12, 16, 13, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset Now = CreatedAt.AddHours(1);
+    private static readonly DateTimeOffset NextMidnight = new(2026, 12, 17, 3, 0, 0, TimeSpan.Zero);
 
     private readonly IAccountRepository _repository = Substitute.For<IAccountRepository>();
     private readonly ICacheService _cache = Substitute.For<ICacheService>();
@@ -32,7 +33,7 @@ public class UpdateAccountTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_OnlyName_ChangesNameSavesAndRemovesCache()
+    public async Task ExecuteAsync_OnlyName_ChangesNameSavesAndCachesNewResponse()
     {
         var response = await ExecuteAsync("Maria Souza", null);
 
@@ -43,14 +44,15 @@ public class UpdateAccountTests
         Received.InOrder(() =>
         {
             _repository.UpdateAsync(_account, Arg.Any<CancellationToken>());
-            _cache.RemoveAsync($"account:{_account.Id}", Arg.Any<CancellationToken>());
+            _cache.SetAsync($"account:{_account.Id}", new CachedAccount(response), NextMidnight, CancellationToken.None);
         });
     }
 
     [Theory]
     [InlineData("inactive")]
     [InlineData("INACTIVE")]
-    public async Task ExecuteAsync_OnlyStatus_ChangesStatusIgnoringCase(string status)
+    [InlineData(" Inactive ")]
+    public async Task ExecuteAsync_OnlyStatus_ChangesStatusIgnoringCaseAndSpaces(string status)
     {
         var response = await ExecuteAsync(null, status);
 
@@ -73,6 +75,7 @@ public class UpdateAccountTests
     [InlineData(null, "2")]
     [InlineData(null, "Blocked")]
     [InlineData(null, "")]
+    [InlineData(null, "   ")]
     [InlineData("Maria Souza", "Active,Inactive")]
     public async Task ExecuteAsync_InvalidRequest_DoesNotAccessRepository(string? holderName, string? status)
     {
@@ -101,6 +104,18 @@ public class UpdateAccountTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_ClockBehindLastChange_UsesLastChangeTime()
+    {
+        await ExecuteAsync("Maria Souza", null);
+        _timeProvider.GetUtcNow().Returns(Now.AddMilliseconds(-5));
+
+        var response = await ExecuteAsync(null, "Inactive");
+
+        Assert.Equal("Inactive", response.Status);
+        Assert.Equal(Now, response.UpdatedAt);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_UnknownId_ThrowsWithoutChanges()
     {
         await Assert.ThrowsAsync<AccountNotFoundException>(() => _updateAccount.ExecuteAsync(
@@ -111,9 +126,9 @@ public class UpdateAccountTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_CacheRemoveFails_DoesNotFail()
+    public async Task ExecuteAsync_CacheWriteFails_DoesNotFail()
     {
-        _cache.RemoveAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+        _cache.SetAsync(Arg.Any<string>(), Arg.Any<CachedAccount>(), Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>())
             .ThrowsAsync(new InvalidOperationException());
 
         var response = await ExecuteAsync("Maria Souza", null);
@@ -122,7 +137,7 @@ public class UpdateAccountTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_RequestCancelledAfterSave_StillRemovesCache()
+    public async Task ExecuteAsync_RequestCancelledAfterSave_StillWritesCache()
     {
         using var cancellation = new CancellationTokenSource();
         _repository.When(repository => repository.UpdateAsync(_account, cancellation.Token))
@@ -131,7 +146,8 @@ public class UpdateAccountTests
         await _updateAccount.ExecuteAsync(
             _account.Id, new UpdateAccountRequest("Maria Souza", null), cancellation.Token);
 
-        await _cache.Received(1).RemoveAsync($"account:{_account.Id}", CancellationToken.None);
+        await _cache.Received(1).SetAsync(
+            $"account:{_account.Id}", Arg.Any<CachedAccount>(), NextMidnight, CancellationToken.None);
     }
 
     private Task<AccountResponse> ExecuteAsync(string? holderName, string? status)

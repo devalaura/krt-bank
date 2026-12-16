@@ -22,27 +22,32 @@ public class UpdateAccount(
         var status = request.Status is null ? (AccountStatus?)null : ParseStatus(request.Status);
 
         var account = await repository.GetByIdAsync(id, ct) ?? throw new AccountNotFoundException(id);
+        var now = ChangeTime.For(account, timeProvider);
 
-        if (!account.Update(holderName, status, timeProvider.GetUtcNow()))
+        if (!account.Update(holderName, status, now))
         {
             return AccountResponse.From(account);
         }
 
         await repository.UpdateAsync(account, ct);
-        await cache.RemoveAccountAsync(id, logger);
 
-        return AccountResponse.From(account);
+        var response = AccountResponse.From(account);
+        await cache.WriteAfterChangeAsync(id, new CachedAccount(response), now, logger);
+
+        return response;
     }
 
     // Enum.TryParse would also accept numbers, such as "1".
     private static AccountStatus ParseStatus(string status)
     {
-        if (status.Equals(nameof(AccountStatus.Active), StringComparison.OrdinalIgnoreCase))
+        var value = status.Trim();
+
+        if (value.Equals(nameof(AccountStatus.Active), StringComparison.OrdinalIgnoreCase))
         {
             return AccountStatus.Active;
         }
 
-        if (status.Equals(nameof(AccountStatus.Inactive), StringComparison.OrdinalIgnoreCase))
+        if (value.Equals(nameof(AccountStatus.Inactive), StringComparison.OrdinalIgnoreCase))
         {
             return AccountStatus.Inactive;
         }
