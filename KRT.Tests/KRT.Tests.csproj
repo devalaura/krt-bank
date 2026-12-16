@@ -24,6 +24,7 @@
   <ItemGroup>
     <ProjectReference Include="..\KRT.Domain\KRT.Domain.csproj" />
     <ProjectReference Include="..\KRT.Application\KRT.Application.csproj" />
+    <ProjectReference Include="..\KRT.Infrastructure\KRT.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>
