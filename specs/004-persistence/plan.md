@@ -99,6 +99,20 @@ KRT.IntegrationTests/          (novo, na solução)
 - `Program.cs`: `builder.Services.AddInfrastructure(builder.Configuration)`; em Development, `using var scope…; await db.Database.MigrateAsync()`.
 - Casos de uso e `ICacheService` não são registrados aqui (etapas 5 e 6).
 
+### Rodar localmente
+
+```powershell
+docker run -d --name krt-postgres -e POSTGRES_USER=krt -e POSTGRES_DB=krt -e POSTGRES_PASSWORD=<sua-senha> -p 127.0.0.1:5432:5432 postgres:16-alpine
+```
+
+```powershell
+dotnet user-secrets set "ConnectionStrings:Accounts" "Host=localhost;Port=5432;Database=krt;Username=krt;Password=<sua-senha>" --project KRT.Api
+```
+
+```powershell
+dotnet run --project KRT.Api --launch-profile http
+```
+
 ### Migration
 
 `dotnet tool install dotnet-ef --version 8.*` como ferramenta local; `dotnet ef migrations add InitialCreate -p KRT.Infrastructure -s KRT.Api -o Persistence/Migrations`. Revisar o SQL (`dotnet ef migrations script`) quanto às aspas, ao índice filtrado e ao `jsonb`.

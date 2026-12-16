@@ -21,7 +21,8 @@ KRT.sln
 ├── KRT.Application     casos de uso, DTOs, ICacheService, IEventPublisher
 ├── KRT.Infrastructure  EF Core, Redis, RabbitMQ, OutboxWorker
 ├── KRT.Api             controllers, Swagger, tratamento de erros
-└── KRT.Tests           testes unitários
+├── KRT.Tests           testes unitários
+└── KRT.IntegrationTests testes com PostgreSQL real (Testcontainers, exige Docker)
 ```
 
 Dependências: Application → Domain. Infrastructure → Application e Domain. Api → Application e Infrastructure (esta última só para registrar as dependências).
@@ -136,7 +137,7 @@ Cada etapa termina com `dotnet test` passando e um commit.
 - [x] 1. Criar a solução, os projetos e o `.gitignore`
 - [x] 2. Domain e seus testes
 - [x] 3. Casos de uso e seus testes
-- [ ] 4. PostgreSQL com EF Core e migrations
+- [x] 4. PostgreSQL com EF Core e migrations
 - [ ] 5. Controllers, tratamento de erros e Swagger
 - [ ] 6. Cache com Redis
 - [ ] 7. Outbox, worker e RabbitMQ
