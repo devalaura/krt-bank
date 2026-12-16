@@ -35,8 +35,8 @@ Casos de uso: `CreateAccount`, `GetAccount`, `UpdateAccount` e `DeleteAccount`.
 |---|---|---|---|
 | `POST /accounts` | holderName, cpf | 201 | 400, 409 (CPF já cadastrado), 500, 503 |
 | `GET /accounts/{id}` | - | 200 | 404, 500, 503 |
-| `PATCH /accounts/{id}` | holderName e/ou status | 200 | 400, 404, 500, 503 |
-| `DELETE /accounts/{id}` | - | 204 | 404, 500, 503 |
+| `PATCH /accounts/{id}` | holderName e/ou status | 200 | 400, 404, 409 (alteração concorrente), 500, 503 |
+| `DELETE /accounts/{id}` | - | 204 | 404, 409 (alteração concorrente), 500, 503 |
 
 O `{id}` é o GUID da conta.
 
@@ -138,7 +138,7 @@ Cada etapa termina com `dotnet test` passando e um commit.
 - [x] 2. Domain e seus testes
 - [x] 3. Casos de uso e seus testes
 - [x] 4. PostgreSQL com EF Core e migrations
-- [ ] 5. Controllers, tratamento de erros e Swagger
+- [x] 5. Controllers, tratamento de erros e Swagger
 - [ ] 6. Cache com Redis
 - [ ] 7. Outbox, worker e RabbitMQ
 - [ ] 8. `docker-compose.yml` com a Api (e seu `Dockerfile`), PostgreSQL, Redis e RabbitMQ
