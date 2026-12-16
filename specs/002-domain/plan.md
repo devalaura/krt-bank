@@ -69,8 +69,8 @@ Remover `KRT.Domain/Class1.cs` e `KRT.Tests/UnitTest1.cs`.
   - `ToString()` → `Masked` (evita vazar o CPF por interpolação em log).
 - **`FullName`** (`sealed record` com construtor privado)
   - `string Value` — normalizado (trim e espaços múltiplos colapsados).
-  - `static FullName Create(string? value)` — exige ≥ 2 palavras; cada palavra só com letras (incl. acentuadas, `char.IsLetter`), `-` e `'`, e com ≥ 2 letras; senão `DomainException`.
-  - Conectivos como "da" e "de" têm 2 letras e passam; uma palavra de uma letra ("Maria A Silva") é recusada, como diz `docs/plan.md`.
+  - `static FullName Create(string? value)` — exige ≥ 2 palavras só com letras (incl. acentuadas, `char.IsLetter`), `-` e `'`; a primeira e a última palavra têm ≥ 2 letras; uma palavra do meio pode ter uma letra só; senão `DomainException`.
+  - Conectivos como "da", "de" e "e" passam ("Maria e Silva"); nome ou sobrenome de uma letra ("M Silva", "Maria S") é recusado.
 - **`IDomainEvent`** — `Guid EventId`, `Guid AccountId`, `AccountStatus Status`, `DateTimeOffset OccurredAt`.
 - **`AccountCreated` / `AccountUpdated` / `AccountDeleted`** — `sealed record` implementando `IDomainEvent`; `EventId = Guid.NewGuid()` na criação. Sem nome e sem CPF.
 - **`Account`**
@@ -104,7 +104,7 @@ Remover `KRT.Domain/Class1.cs` e `KRT.Tests/UnitTest1.cs`.
 CPFs de exemplo gerados por algoritmo (ex.: `529.982.247-25`), sem ligação com pessoas.
 
 - **CpfTests**: válido sem máscara; válido com máscara (normaliza); dígito errado; todos iguais; vazio/nulo/espaços; tamanho errado; letras; `Masked` = `***.982.247-**`; `ToString()` mascarado.
-- **FullNameTests**: nome e sobrenome; só primeiro nome; vazio/nulo; acento, hífen e apóstrofo; espaços extras normalizados; palavra com uma letra recusada; dígitos recusados.
+- **FullNameTests**: nome e sobrenome; só primeiro nome; vazio/nulo; acento, hífen e apóstrofo; espaços extras normalizados; conectivo de uma letra no meio aceito; nome ou sobrenome de uma letra recusado; dígitos recusados.
 - **AccountTests**: nasce Active com Id, CreatedAt e `AccountCreated`; altera nome (UpdatedAt + `AccountUpdated`); inativa; ativa; nome e status juntos geram um evento; valores iguais → `false`, sem UpdatedAt e sem evento; exclusão marca DeletedAt, Inactive e `AccountDeleted` com status Inactive; Update e Delete em conta excluída lançam; eventos não carregam CPF; `ClearDomainEvents` esvazia a lista.
 
 ## Complexity Tracking

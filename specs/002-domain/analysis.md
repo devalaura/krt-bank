@@ -6,7 +6,7 @@
 
 | ID | Category | Severity | Location | Summary | Recommendation |
 |---|---|---|---|---|---|
-| A1 | Ambiguity | LOW | docs/plan.md "Validações"; plan.md FullName | "Pelo menos duas palavras com duas letras ou mais" pode ser lido como "toda palavra" ou "pelo menos duas palavras". O plan adotou "toda palavra ≥ 2 letras" (recusa "Maria A Silva"). | Manter; está testado e explícito no plan. |
+| A1 | Ambiguity | LOW | docs/plan.md "Validações"; plan.md FullName | "Pelo menos duas palavras com duas letras ou mais" pode ser lido como "toda palavra" ou "pelo menos duas palavras". O plan adotou "primeira e última palavra ≥ 2 letras"; palavras do meio podem ter uma letra, para aceitar o conectivo "e" ("Maria e Silva"). | Manter; está testado e explícito no plan. |
 | A2 | Inconsistency | LOW | docs/plan.md "Testes unitários" (Account: "ativa, inativa") vs plan.md (método único `Update`) | O plano geral sugere métodos separados; aqui ativar/inativar é `Update(null, status, now)`. Os casos de teste continuam cobertos. | Nenhuma ação; justificado no plan.md. |
 | A3 | Underspecification | LOW | plan.md `IAccountRepository` | A persistência dos eventos no Outbox (etapa 7) não está no contrato. É intencional: a Infrastructure lê `DomainEvents` ao salvar. | Revisitar na etapa 4/7. |
 

@@ -63,7 +63,7 @@ O sistema só aceita um CPF válido. Sem isso não existe conta.
 
 - **FR-001**: `Cpf` MUST aceitar entrada com ou sem máscara, normalizar para 11 dígitos e recusar dígitos verificadores errados, todos os dígitos iguais, vazio/nulo e tamanho diferente de 11.
 - **FR-002**: `Cpf` MUST expor um formato mascarado `***.XXX.XXX-**`.
-- **FR-003**: `FullName` MUST exigir pelo menos duas palavras com duas letras ou mais; aceitar acentos, hífen e apóstrofo; remover espaços extras.
+- **FR-003**: `FullName` MUST exigir pelo menos duas palavras, com a primeira e a última tendo duas letras ou mais (palavras do meio, como "e", podem ter uma letra); aceitar acentos, hífen e apóstrofo; remover espaços extras.
 - **FR-004**: Um value object inválido MUST NOT chegar a existir: a validação acontece na criação.
 - **FR-005**: `AccountStatus` MUST ter exatamente `Active` e `Inactive`.
 - **FR-006**: `Account` MUST nascer `Active`, com `Id` GUID gerado e imutável, e `Cpf` imutável.

@@ -9,6 +9,8 @@ public class FullNameTests
     [InlineData("Maria da Silva")]
     [InlineData("José D'Ávila")]
     [InlineData("Ana-Clara Souza")]
+    [InlineData("Maria e Silva")]
+    [InlineData("João Pedro e Souza")]
     public void Create_ValidName_KeepsValue(string input)
     {
         var name = FullName.Create(input);
@@ -37,8 +39,11 @@ public class FullNameTests
     [InlineData("")]
     [InlineData("   ")]
     [InlineData("Maria")]
-    [InlineData("Maria A Silva")]
     [InlineData("Maria S")]
+    [InlineData("M Silva")]
+    [InlineData("Maria e")]
+    [InlineData("Maria - Silva")]
+    [InlineData("Maria ' Silva")]
     [InlineData("Maria Silva2")]
     [InlineData("Maria --")]
     [InlineData("A-B Silva")]
