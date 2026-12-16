@@ -34,6 +34,32 @@ public class FullNameTests
         Assert.Equal("Maria da Silva", name.Value);
     }
 
+    [Fact]
+    public void Create_NameWithMaxLength_IsAccepted()
+    {
+        var input = "Maria " + new string('a', FullName.MaxLength - "Maria ".Length);
+
+        Assert.Equal(FullName.MaxLength, FullName.Create(input).Value.Length);
+    }
+
+    [Fact]
+    public void Create_NameLongerThanMaxLength_ThrowsDomainException()
+    {
+        var input = "Maria " + new string('a', FullName.MaxLength - "Maria ".Length + 1);
+
+        var exception = Assert.Throws<DomainException>(() => FullName.Create(input));
+
+        Assert.Equal("Full name must have at most 200 characters.", exception.Message);
+    }
+
+    [Fact]
+    public void Create_ExtraSpacesDoNotCountTowardMaxLength()
+    {
+        var input = "Maria   " + new string('a', FullName.MaxLength - "Maria ".Length);
+
+        Assert.Equal(FullName.MaxLength, FullName.Create(input).Value.Length);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]

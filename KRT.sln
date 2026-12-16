@@ -13,6 +13,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "KRT.Api", "KRT.Api\KRT.Api.
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "KRT.Tests", "KRT.Tests\KRT.Tests.csproj", "{FEBA3342-06B0-465E-8384-32A60170A151}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "KRT.IntegrationTests", "KRT.IntegrationTests\KRT.IntegrationTests.csproj", "{79DDE26B-BE38-49A7-8FB1-44DDF57F88AF}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -42,5 +44,9 @@ Global
 		{FEBA3342-06B0-465E-8384-32A60170A151}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{FEBA3342-06B0-465E-8384-32A60170A151}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{FEBA3342-06B0-465E-8384-32A60170A151}.Release|Any CPU.Build.0 = Release|Any CPU
+		{79DDE26B-BE38-49A7-8FB1-44DDF57F88AF}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{79DDE26B-BE38-49A7-8FB1-44DDF57F88AF}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{79DDE26B-BE38-49A7-8FB1-44DDF57F88AF}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{79DDE26B-BE38-49A7-8FB1-44DDF57F88AF}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

@@ -1,3 +1,7 @@
+using KRT.Infrastructure;
+using KRT.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
@@ -6,6 +10,7 @@ builder.Services.AddControllers();
 // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
+builder.Services.AddInfrastructure(builder.Configuration);
 
 var app = builder.Build();
 
@@ -14,6 +19,10 @@ if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
+
+    // Development only: apply pending migrations on startup.
+    using var scope = app.Services.CreateScope();
+    await scope.ServiceProvider.GetRequiredService<KrtDbContext>().Database.MigrateAsync();
 }
 
 app.UseHttpsRedirection();
