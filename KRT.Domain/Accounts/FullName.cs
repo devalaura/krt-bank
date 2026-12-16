@@ -4,6 +4,8 @@ namespace KRT.Domain.Accounts;
 
 public sealed record FullName
 {
+    public const int MaxLength = 200;
+
     private FullName(string value)
     {
         Value = value;
@@ -28,7 +30,14 @@ public sealed record FullName
             throw new DomainException("Full name must contain at least a first name and a last name.");
         }
 
-        return new FullName(string.Join(' ', words));
+        var name = string.Join(' ', words);
+
+        if (name.Length > MaxLength)
+        {
+            throw new DomainException($"Full name must have at most {MaxLength} characters.");
+        }
+
+        return new FullName(name);
     }
 
     public override string ToString() => Value;

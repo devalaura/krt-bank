@@ -41,8 +41,10 @@ Fora: Redis, RabbitMQ, `OutboxWorker`, controllers, tratamento de erros HTTP (in
 ### Edge Cases
 
 - CPF gravado sem máscara (11 dígitos); a coluna não é exposta em logs.
-- Datas gravadas como `timestamptz` em UTC.
+- Datas gravadas como `timestamptz` em UTC, mesmo que cheguem com outro offset.
 - Ler uma conta do banco não gera eventos.
+- Duas requisições alteram a mesma conta ao mesmo tempo: a segunda a gravar recebe `ConcurrencyConflictException` e nada dela é gravado (nem evento).
+- Se a gravação falhar, os eventos continuam na conta e nada fica pendente no `DbContext`.
 
 ## Requirements *(mandatory)*
 
@@ -58,6 +60,7 @@ Fora: Redis, RabbitMQ, `OutboxWorker`, controllers, tratamento de erros HTTP (in
 - **FR-008**: A connection string MUST vir de configuração; a senha vem de user-secrets (dev) ou variável de ambiente, nunca do Git.
 - **FR-009**: A Api MUST aplicar migrations ao subir em Development.
 - **FR-010**: Testes unitários MUST NOT abrir conexão; testes de integração ficam num projeto separado com Testcontainers.
+- **FR-011**: `UpdateAsync` MUST recusar gravar por cima de uma alteração feita depois que a conta foi lida (concorrência otimista), lançando `ConcurrencyConflictException`.
 
 ## Success Criteria *(mandatory)*
 

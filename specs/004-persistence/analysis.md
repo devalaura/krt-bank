@@ -8,7 +8,7 @@
 |---|---|---|---|---|---|
 | A1 | Constitution | MEDIUM | constituição §4 ("nenhuma etapa termina com `dotnet test` falhando") × KRT.IntegrationTests | Sem Docker rodando, `dotnet test` da solução falha. | Docker é pré-requisito declarado (clarify). `dotnet test KRT.Tests` continua verde sem Docker (SC-001). Documentar no README (etapa 9). |
 | A2 | Inconsistency | MEDIUM | `docs/plan.md` "Estrutura" lista só KRT.Tests com "testes unitários" | O projeto novo KRT.IntegrationTests não aparece no plano geral. | T025 atualiza `docs/plan.md`. |
-| A3 | Risk | LOW | plan.md "Sem controle de concorrência otimista" | Dois PATCH simultâneos na mesma conta: a última gravação vence, cada um com seu evento. | Aceitar; a spec não pede. Revisitar se surgir requisito. |
+| A3 | Risk | LOW | plan.md "Sem controle de concorrência otimista" | Dois PATCH simultâneos na mesma conta: a última gravação vence, cada um com seu evento; um PATCH concorrente com um DELETE podia deixar a conta excluída como `Active`. | Resolvido na revisão do PR #3: concorrência otimista com `xmin` e `ConcurrencyConflictException` (FR-011). |
 | A4 | Risk | LOW | value converter `FullName.Create` / `Cpf.Create` na leitura | Se a regra de validação mudar no futuro, dados antigos podem falhar ao ser lidos. | Aceitar; hoje todo dado entra pelas mesmas fábricas. |
 | A5 | Underspecification | LOW | spec §7 (503 com banco fora) | A tradução de falha de conexão do Npgsql para 503 não está nesta etapa. | Fica na etapa 5 (tratamento de erros da Api); citar `NpgsqlException` lá. |
 | A6 | Coverage | LOW | US1.3 (falha não grava nada) | Coberto indiretamente pelo teste de CPF duplicado (T020: só 1 conta e 1 outbox). | Suficiente. |

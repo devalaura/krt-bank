@@ -77,5 +77,38 @@ public class AccountModelTests : IDisposable
         Assert.Equal("\"ProcessedAt\" IS NULL", Assert.Single(outbox.GetIndexes()).GetFilter());
     }
 
+    [Fact]
+    public void Accounts_HolderNameLengthMatchesFullName()
+    {
+        Assert.Equal(FullName.MaxLength, Account.FindProperty("HolderName")!.GetMaxLength());
+    }
+
+    [Fact]
+    public void Accounts_UsesXminAsConcurrencyToken()
+    {
+        var version = Account.FindProperty("Version")!;
+
+        Assert.Equal("xmin", version.GetColumnName());
+        Assert.Equal("xid", version.GetColumnType());
+        Assert.True(version.IsConcurrencyToken);
+    }
+
+    [Theory]
+    [InlineData(typeof(Account), "CreatedAt")]
+    [InlineData(typeof(Account), "UpdatedAt")]
+    [InlineData(typeof(Account), "DeletedAt")]
+    [InlineData(typeof(OutboxMessage), "CreatedAt")]
+    [InlineData(typeof(OutboxMessage), "ProcessedAt")]
+    public void Dates_AreConvertedToUtcBeforeSaving(Type entity, string name)
+    {
+        var converter = Model.FindEntityType(entity)!.FindProperty(name)!.GetTypeMapping().Converter!;
+        var brasilia = new DateTimeOffset(2026, 12, 16, 10, 20, 0, TimeSpan.FromHours(-3));
+
+        var stored = (DateTimeOffset)converter.ConvertToProvider(brasilia)!;
+
+        Assert.Equal(TimeSpan.Zero, stored.Offset);
+        Assert.Equal(brasilia, stored);
+    }
+
     public void Dispose() => _context.Dispose();
 }

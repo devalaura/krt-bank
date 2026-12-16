@@ -66,10 +66,11 @@ KRT.IntegrationTests/          (novo, na solução)
 
 **`Accounts`** (`AccountConfiguration`):
 - `Id` PK, `ValueGeneratedNever`.
-- `HolderName`: conversão `FullName ↔ string` (`v => v.Value`, `v => FullName.Create(v)`), `varchar(200)`, obrigatório.
+- `HolderName`: conversão `FullName ↔ string` (`v => v.Value`, `v => FullName.Create(v)`), `varchar(FullName.MaxLength)` (200, o mesmo limite validado no Domain), obrigatório.
 - `Cpf`: conversão `Cpf ↔ string` (`v => v.Value`, `v => Cpf.Create(v)`), `varchar(11)`, obrigatório.
 - `Status`: `HasConversion<string>()`, `varchar(8)`.
 - `CreatedAt`, `UpdatedAt`, `DeletedAt`: `timestamptz`.
+- `Version` (propriedade sombra `uint`, `IsRowVersion()`): token de concorrência otimista na coluna de sistema `xmin` do PostgreSQL; a migration não cria coluna.
 - `Ignore(a => a.DomainEvents)`, `Ignore(a => a.IsDeleted)`.
 - `HasQueryFilter(a => a.DeletedAt == null)`.
 - Índice `IX_Accounts_Cpf`: `HasIndex(a => a.Cpf).IsUnique().HasFilter("\"DeletedAt\" IS NULL")`.
@@ -79,6 +80,8 @@ KRT.IntegrationTests/          (novo, na solução)
 - `Type varchar(50)`, `Content jsonb`, `CreatedAt`/`ProcessedAt timestamptz`.
 - Índice `IX_OutboxMessages_ProcessedAt` filtrado `"ProcessedAt" IS NULL` (para o worker da etapa 7).
 
+**Datas**: `KrtDbContext.ConfigureConventions` aplica `UtcDateTimeOffsetConverter` a todo `DateTimeOffset`/`DateTimeOffset?`, que converte para UTC antes de gravar (o Npgsql só grava offset 0 em `timestamptz`).
+
 **`OutboxMessageFactory.From(IDomainEvent)`**: `Id = EventId`, `Type = evento.GetType().Name`, `CreatedAt = OccurredAt`, `Content` = `JsonSerializer` em camelCase com `{ eventId, type, accountId, status ("Active"/"Inactive"), occurredAt }`.
 
 ### AccountRepository
@@ -86,9 +89,11 @@ KRT.IntegrationTests/          (novo, na solução)
 - `GetByIdAsync`: `FirstOrDefaultAsync(a => a.Id == id)` (filtro global aplica). A entidade fica rastreada no `DbContext` com escopo da requisição.
 - `ExistsByCpfAsync`: `AnyAsync(a => a.Cpf == cpf)`.
 - `AddAsync`: `Accounts.Add`; `SaveWithEventsAsync(account)`.
-- `UpdateAsync`: se a entidade não estiver rastreada, `Update`; `SaveWithEventsAsync(account)`.
+- `UpdateAsync`: exige a conta rastreada (lida por `GetByIdAsync` no mesmo `DbContext`), senão `InvalidOperationException`: só assim há a versão lida para comparar; `SaveWithEventsAsync(account)`.
 - `SaveWithEventsAsync`: adiciona um `OutboxMessage` por evento, chama `SaveChangesAsync` (uma transação implícita), e só depois `account.ClearDomainEvents()`.
-  - `DbUpdateException` com `PostgresException { SqlState: "23505", ConstraintName: "IX_Accounts_Cpf" }` → remove do rastreamento a conta e os outbox pendentes e lança `DuplicateCpfException`. O tradutor é um método `internal static bool IsDuplicateCpf(DbUpdateException)` testável.
+  - Qualquer falha: remove do rastreamento os outbox adicionados (os eventos continuam na conta, então uma nova tentativa os recria em vez de inseri-los duas vezes).
+  - `DbUpdateConcurrencyException` (a linha mudou depois de lida) → remove a conta do rastreamento e lança `ConcurrencyConflictException` (Application; 409 na etapa 5).
+  - `DbUpdateException` com `PostgresException { SqlState: "23505", ConstraintName: "IX_Accounts_Cpf" }` → remove a conta do rastreamento e lança `DuplicateCpfException`. O tradutor é um método `internal static bool IsDuplicateCpf(DbUpdateException)` testável.
 - Sem `Remove` em lugar nenhum.
 
 ### Configuração e DI
@@ -127,20 +132,25 @@ dotnet run --project KRT.Api --launch-profile http
 | `MigrateAsync` ao subir em Development (único ambiente) | Clarify |
 | Mapeamento só por Fluent API com value converters | Plano: Domain sem dependência |
 | `Content` como `jsonb`; `Type` = nome da classe do evento | Plano: formato do `docs/plan.md` |
-| Sem controle de concorrência otimista | Plano: spec não pede; última gravação vence (analysis A3) |
+| Concorrência otimista com `xmin`; conflito → `ConcurrencyConflictException` | Revisão do PR #3: sem isso, um PATCH concorrente com um DELETE deixava a conta excluída como `Active` (analysis A3) |
+| Datas convertidas para UTC no mapeamento | Revisão do PR #3: o Npgsql recusa offset diferente de 0 |
+| Migration `AccountRowVersion` (só registra o `xmin` no modelo, sem DDL) | Revisão do PR #3 |
 | `ClearDomainEvents` só após `SaveChanges` com sucesso | Plano: falha não perde eventos |
 
 ## Testes
 
 **Unitários (KRT.Tests, adicionar referência à Infrastructure)**
-- `AccountModelTests`: a partir de `new KrtDbContext(options UseNpgsql("Host=unused"))`.Model — tabela e colunas, `Status` como string, índice `IX_Accounts_Cpf` único com o filtro, filtro global presente, `DomainEvents` ignorado.
+- `AccountModelTests`: a partir de `new KrtDbContext(options UseNpgsql("Host=unused"))`.Model — tabela e colunas, `Status` como string, índice `IX_Accounts_Cpf` único com o filtro, filtro global presente, `DomainEvents` ignorado, `HolderName` com `FullName.MaxLength`, `Version` em `xmin` como token de concorrência, datas convertidas para UTC.
 - `OutboxMessageFactoryTests`: `Id = EventId`, `Type`, JSON camelCase com status em texto e sem `holderName`/`cpf`.
 - `DuplicateCpfTranslationTests`: `IsDuplicateCpf` verdadeiro para 23505 + `IX_Accounts_Cpf`, falso para outra constraint ou outro SqlState.
 
 **Integração (KRT.IntegrationTests, Docker)**
 - `PostgresFixture`: sobe `postgres:16-alpine`, aplica `MigrateAsync`, um `DbContext` novo por teste.
 - Add grava conta + 1 outbox; eventos limpos.
-- Update grava alteração + novo outbox.
+- Update grava alteração + novo outbox; `UpdateAsync` com conta não rastreada lança sem gravar.
+- PATCH que leu a conta antes de um DELETE → `ConcurrencyConflictException`; a linha fica `Inactive` com `DeletedAt` e o outbox só tem `AccountCreated`, `AccountUpdated`, `AccountDeleted`.
+- Data com offset -03:00 é gravada e lida como o mesmo instante em UTC.
+- Falha no `SaveChanges` (token cancelado) tira os outbox do rastreamento e mantém os eventos; a nova tentativa grava 1 outbox.
 - Delete (via `UpdateAsync`): linha continua com `DeletedAt` e `Inactive`; `GetByIdAsync` nulo; `ExistsByCpfAsync` falso; nova conta com o mesmo CPF é aceita.
 - Dois `AddAsync` com o mesmo CPF (sem checar antes) → `DuplicateCpfException`; só 1 conta e 1 outbox.
 
