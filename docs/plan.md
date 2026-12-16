@@ -1,0 +1,125 @@
+# Plano técnico: API de Contas KRT
+
+## Tecnologias
+
+| Necessidade | Escolha | Motivo |
+|---|---|---|
+| API | ASP.NET Core 8 com controllers | Pedido no teste |
+| Banco | PostgreSQL com EF Core | Relacional, com transação e índice único |
+| Cache | Redis | Compartilhado entre várias instâncias da API |
+| Mensageria | RabbitMQ | Roda localmente no Docker |
+| Documentação | Swagger | Permite testar pelo navegador |
+| Testes | xUnit e NSubstitute | Simples e conhecidos em .NET |
+
+Na AWS, o equivalente seria RDS, ElastiCache e SNS com uma fila SQS por área.
+
+## Estrutura
+
+```text
+KRT.sln
+├── KRT.Domain          Account, Cpf, FullName, AccountStatus, eventos, IAccountRepository
+├── KRT.Application     casos de uso, DTOs, ICacheService, IEventPublisher
+├── KRT.Infrastructure  EF Core, Redis, RabbitMQ, OutboxWorker
+├── KRT.Api             controllers, Swagger, tratamento de erros
+└── KRT.Tests           testes unitários
+```
+
+Dependências: Application → Domain. Infrastructure → Application e Domain. Api → Application e Infrastructure (esta última só para registrar as dependências).
+
+Casos de uso: `CreateAccount`, `GetAccount`, `UpdateAccount` e `DeleteAccount`.
+
+## Endpoints
+
+| Método e rota | Entrada | Sucesso | Erros |
+|---|---|---|---|
+| `POST /accounts` | holderName, cpf | 201 | 400, 409 (CPF já cadastrado), 500, 503 |
+| `GET /accounts/{id}` | - | 200 | 404, 500, 503 |
+| `PATCH /accounts/{id}` | holderName e/ou status | 200 | 400, 404, 500, 503 |
+| `DELETE /accounts/{id}` | - | 204 | 404, 500, 503 |
+
+O `{id}` é o GUID da conta.
+
+No PATCH, um campo ausente ou nulo não é alterado. Sem nenhum campo, retorna 400.
+
+Os erros usam o formato `ProblemDetails`, gerado em um único ponto da Api. Os erros 500 e 503 trazem só uma mensagem genérica, e o detalhe vai para o log.
+
+- **500:** erro não previsto no código.
+- **503:** o PostgreSQL está fora do ar. Falhas no Redis ou no RabbitMQ não geram 503, porque a API continua funcionando sem eles.
+
+## Validações
+
+- **FullName:** pelo menos duas palavras com duas letras ou mais. Aceita acentos, hífen e apóstrofo. Espaços extras são removidos.
+- **Cpf:** 11 dígitos, dígitos verificadores corretos e nem todos iguais. Aceita com ou sem máscara.
+
+## Banco de dados
+
+- **Accounts:** Id (chave primária), HolderName, Cpf, Status, CreatedAt, UpdatedAt, DeletedAt.
+- **OutboxMessages:** Id, Type, Content, CreatedAt, ProcessedAt.
+
+O PostgreSQL exige aspas em nomes com maiúsculas, como em `SELECT "HolderName" FROM "Accounts"`. O EF Core já faz isso. O cuidado vale só para SQL escrito à mão.
+
+**Exclusão lógica:** `DELETE` preenche `DeletedAt`. Um filtro global do EF Core esconde as contas excluídas de todas as consultas.
+
+**CPF único:** o índice considera só as contas com `DeletedAt` vazio. Ele garante a regra mesmo com duas requisições simultâneas. A violação do índice também retorna 409.
+
+## Eventos
+
+São três: `AccountCreated`, `AccountUpdated` e `AccountDeleted`.
+
+```json
+{
+  "eventId": "guid",
+  "type": "AccountCreated",
+  "accountId": "guid",
+  "status": "Active",
+  "occurredAt": "2026-12-16T13:20:00Z"
+}
+```
+
+O evento não leva nome nem CPF. A área que precisar de mais dados consulta a API pelo ID.
+
+Fluxo com Outbox:
+
+1. O caso de uso grava a conta e o evento na mesma transação.
+2. O `OutboxWorker` lê os eventos pendentes.
+3. O worker remove a conta do cache e publica o evento em um exchange do RabbitMQ.
+4. O worker marca o evento como processado só depois da confirmação do RabbitMQ.
+
+Cada área tem a própria fila ligada ao exchange. Um evento pode chegar mais de uma vez, então o consumidor usa o `eventId` para ignorar repetições.
+
+## Cache
+
+- **Chave:** `account:{id}`.
+- **Validade:** até a próxima meia-noite de Brasília, calculada com `TimeProvider` para poder ser testada.
+- **Consulta:** procura no Redis. Se não achar, busca no banco e grava no Redis.
+- **Alteração e exclusão:** remove a chave logo depois de salvar no banco.
+- **Falha no Redis:** registra no log e segue pelo banco.
+
+O worker remove a chave uma segunda vez. Isso corrige os casos em que a primeira remoção falhou ou em que uma consulta simultânea regravou o dado antigo. Até o worker rodar, uma leitura desatualizada ainda é possível por um curto período.
+
+## Testes unitários
+
+- **Cpf:** válido, com máscara, dígito errado, dígitos repetidos, vazio.
+- **FullName:** nome e sobrenome, só o primeiro nome, vazio, com acento, com espaços extras.
+- **Account:** nasce Active, altera nome, ativa, inativa e marca a exclusão.
+- **CreateAccount:** grava a conta e o evento. CPF repetido é recusado sem gerar evento.
+- **GetAccount:** com cache não chama o repositório. Sem cache, busca no banco e grava no cache. Com o cache fora do ar, retorna pelo banco.
+- **UpdateAccount:** altera só os campos enviados, remove do cache e gera o evento. Sem nenhum campo, é recusado.
+- **DeleteAccount:** marca a exclusão sem apagar o registro, remove do cache e gera o evento.
+- **UpdateAccount e DeleteAccount com ID inexistente:** não alteram nada e não geram evento.
+
+Os CPFs dos testes são números de exemplo, sem ligação com o nome ou os dados de uma pessoa.
+
+## Etapas
+
+Cada etapa termina com `dotnet test` passando e um commit.
+
+- [ ] 1. Criar a solução, os projetos e o `.gitignore`
+- [ ] 2. Domain e seus testes
+- [ ] 3. Casos de uso e seus testes
+- [ ] 4. PostgreSQL com EF Core e migrations
+- [ ] 5. Controllers, tratamento de erros e Swagger
+- [ ] 6. Cache com Redis
+- [ ] 7. Outbox, worker e RabbitMQ
+- [ ] 8. `docker-compose.yml` com PostgreSQL, Redis e RabbitMQ
+- [ ] 9. README
