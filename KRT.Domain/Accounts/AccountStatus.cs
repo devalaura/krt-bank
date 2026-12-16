@@ -2,6 +2,6 @@ namespace KRT.Domain.Accounts;
 
 public enum AccountStatus
 {
-    Active,
-    Inactive
+    Active = 1,
+    Inactive = 2
 }
