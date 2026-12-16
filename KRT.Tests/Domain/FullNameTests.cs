@@ -17,6 +17,14 @@ public class FullNameTests
     }
 
     [Fact]
+    public void Create_TypographicApostrophe_IsAcceptedAsPlainApostrophe()
+    {
+        var name = FullName.Create("José D’Ávila");
+
+        Assert.Equal("José D'Ávila", name.Value);
+    }
+
+    [Fact]
     public void Create_ExtraSpaces_AreRemoved()
     {
         var name = FullName.Create("  Maria   da  Silva ");
@@ -33,6 +41,12 @@ public class FullNameTests
     [InlineData("Maria S")]
     [InlineData("Maria Silva2")]
     [InlineData("Maria --")]
+    [InlineData("A-B Silva")]
+    [InlineData("-Maria Silva")]
+    [InlineData("Maria- Silva")]
+    [InlineData("Ana--Clara Souza")]
+    [InlineData("'Maria Silva")]
+    [InlineData("Maria D'' Silva")]
     public void Create_InvalidName_ThrowsDomainException(string? input)
     {
         var exception = Assert.Throws<DomainException>(() => FullName.Create(input));

@@ -23,6 +23,9 @@ public class Account
 
     public static Account Create(FullName holderName, Cpf cpf, DateTimeOffset now)
     {
+        ArgumentNullException.ThrowIfNull(holderName);
+        ArgumentNullException.ThrowIfNull(cpf);
+
         var account = new Account
         {
             Id = Guid.NewGuid(),
@@ -40,6 +43,7 @@ public class Account
     public bool Update(FullName? holderName, AccountStatus? status, DateTimeOffset now)
     {
         EnsureNotDeleted();
+        EnsureNotBeforeLastChange(now);
 
         if (status is not null && !Enum.IsDefined(status.Value))
         {
@@ -65,6 +69,7 @@ public class Account
     public void Delete(DateTimeOffset now)
     {
         EnsureNotDeleted();
+        EnsureNotBeforeLastChange(now);
 
         Status = AccountStatus.Inactive;
         UpdatedAt = now;
@@ -79,6 +84,14 @@ public class Account
         if (IsDeleted)
         {
             throw new DomainException("Account has been deleted.");
+        }
+    }
+
+    private void EnsureNotBeforeLastChange(DateTimeOffset now)
+    {
+        if (now < (UpdatedAt ?? CreatedAt))
+        {
+            throw new DomainException("Change date cannot be earlier than the account's last change.");
         }
     }
 }

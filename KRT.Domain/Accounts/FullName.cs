@@ -13,8 +13,12 @@ public sealed record FullName
 
     public static FullName Create(string? value)
     {
-        // Composes accented letters sent as letter + combining mark.
-        var words = (value ?? "").Normalize().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        // Composes accented letters sent as letter + combining mark, and turns the
+        // typographic apostrophe (U+2019) that phone keyboards send into a plain one.
+        var words = (value ?? "")
+            .Normalize()
+            .Replace('’', '\'')
+            .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
 
         if (words.Length < 2 || !words.All(IsValidWord))
         {
@@ -26,9 +30,19 @@ public sealed record FullName
 
     public override string ToString() => Value;
 
+    // Each hyphen-separated part needs two letters or more ("Ana-Clara", not "A-B").
+    // An apostrophe may follow a one-letter prefix ("D'Ávila"), but no part may
+    // start or end with a separator or have two in a row.
     private static bool IsValidWord(string word)
     {
-        return word.All(c => char.IsLetter(c) || c is '-' or '\'')
-            && word.Count(char.IsLetter) >= 2;
+        return word.Split('-').All(IsValidPart);
+    }
+
+    private static bool IsValidPart(string part)
+    {
+        var segments = part.Split('\'');
+
+        return segments.All(segment => segment.Length > 0 && segment.All(char.IsLetter))
+            && part.Count(char.IsLetter) >= 2;
     }
 }

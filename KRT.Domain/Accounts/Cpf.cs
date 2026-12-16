@@ -5,6 +5,7 @@ namespace KRT.Domain.Accounts;
 public sealed record Cpf
 {
     private const int Length = 11;
+    private const int CheckDigitModulus = 11;
 
     private Cpf(string value)
     {
@@ -47,8 +48,8 @@ public sealed record Cpf
             sum += (digits[i] - '0') * (position + 1 - i);
         }
 
-        var remainder = sum % Length;
-        var expected = remainder < 2 ? 0 : Length - remainder;
+        var remainder = sum % CheckDigitModulus;
+        var expected = remainder < 2 ? 0 : CheckDigitModulus - remainder;
 
         return digits[position] - '0' == expected;
     }

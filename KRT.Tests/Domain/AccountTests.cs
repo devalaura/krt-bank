@@ -140,6 +140,46 @@ public class AccountTests
         Assert.Equal(Later, account.DeletedAt);
     }
 
+    [Fact]
+    public void Create_NullHolderName_Throws()
+    {
+        Assert.Throws<ArgumentNullException>(() => Account.Create(null!, Cpf.Create("529.982.247-25"), CreatedAt));
+    }
+
+    [Fact]
+    public void Create_NullCpf_Throws()
+    {
+        Assert.Throws<ArgumentNullException>(() => Account.Create(FullName.Create("Maria da Silva"), null!, CreatedAt));
+    }
+
+    [Fact]
+    public void Update_DateBeforeCreation_ThrowsDomainException()
+    {
+        var account = CreateAccount();
+
+        Assert.Throws<DomainException>(() => account.Update(null, AccountStatus.Inactive, CreatedAt.AddSeconds(-1)));
+        Assert.Equal(AccountStatus.Active, account.Status);
+        Assert.Empty(account.DomainEvents);
+    }
+
+    [Fact]
+    public void Update_DateBeforeLastUpdate_ThrowsDomainException()
+    {
+        var account = CreateAccount();
+        account.Update(null, AccountStatus.Inactive, Later);
+
+        Assert.Throws<DomainException>(() => account.Update(null, AccountStatus.Active, Later.AddSeconds(-1)));
+    }
+
+    [Fact]
+    public void Delete_DateBeforeLastChange_ThrowsDomainException()
+    {
+        var account = CreateAccount();
+
+        Assert.Throws<DomainException>(() => account.Delete(CreatedAt.AddSeconds(-1)));
+        Assert.False(account.IsDeleted);
+    }
+
     [Theory]
     [InlineData(typeof(AccountCreated))]
     [InlineData(typeof(AccountUpdated))]
