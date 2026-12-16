@@ -1,0 +1,42 @@
+using KRT.Domain.Accounts;
+using KRT.Domain.Exceptions;
+
+namespace KRT.Tests.Domain;
+
+public class FullNameTests
+{
+    [Theory]
+    [InlineData("Maria da Silva")]
+    [InlineData("José D'Ávila")]
+    [InlineData("Ana-Clara Souza")]
+    public void Create_ValidName_KeepsValue(string input)
+    {
+        var name = FullName.Create(input);
+
+        Assert.Equal(input, name.Value);
+    }
+
+    [Fact]
+    public void Create_ExtraSpaces_AreRemoved()
+    {
+        var name = FullName.Create("  Maria   da  Silva ");
+
+        Assert.Equal("Maria da Silva", name.Value);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("Maria")]
+    [InlineData("Maria A Silva")]
+    [InlineData("Maria S")]
+    [InlineData("Maria Silva2")]
+    [InlineData("Maria --")]
+    public void Create_InvalidName_ThrowsDomainException(string? input)
+    {
+        var exception = Assert.Throws<DomainException>(() => FullName.Create(input));
+
+        Assert.Equal("Full name must contain at least a first name and a last name.", exception.Message);
+    }
+}
