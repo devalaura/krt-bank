@@ -1,0 +1,60 @@
+using KRT.Application.Exceptions;
+using KRT.Domain.Accounts;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+namespace KRT.Infrastructure.Persistence;
+
+public class AccountRepository(KrtDbContext context) : IAccountRepository
+{
+    public Task<Account?> GetByIdAsync(Guid id, CancellationToken ct) =>
+        context.Accounts.FirstOrDefaultAsync(a => a.Id == id, ct);
+
+    public Task<bool> ExistsByCpfAsync(Cpf cpf, CancellationToken ct) =>
+        context.Accounts.AnyAsync(a => a.Cpf == cpf, ct);
+
+    public Task AddAsync(Account account, CancellationToken ct)
+    {
+        context.Accounts.Add(account);
+
+        return SaveWithEventsAsync(account, ct);
+    }
+
+    public Task UpdateAsync(Account account, CancellationToken ct)
+    {
+        if (context.Entry(account).State == EntityState.Detached)
+        {
+            context.Accounts.Update(account);
+        }
+
+        return SaveWithEventsAsync(account, ct);
+    }
+
+    internal static bool IsDuplicateCpf(DbUpdateException exception) =>
+        exception.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: AccountConfiguration.CpfIndexName
+        };
+
+    // A single SaveChanges runs in one transaction, so the account and its events are saved together.
+    private async Task SaveWithEventsAsync(Account account, CancellationToken ct)
+    {
+        var messages = account.DomainEvents.Select(OutboxMessageFactory.From).ToList();
+        context.OutboxMessages.AddRange(messages);
+
+        try
+        {
+            await context.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException exception) when (IsDuplicateCpf(exception))
+        {
+            context.Entry(account).State = EntityState.Detached;
+            messages.ForEach(message => context.Entry(message).State = EntityState.Detached);
+
+            throw new DuplicateCpfException();
+        }
+
+        account.ClearDomainEvents();
+    }
+}
