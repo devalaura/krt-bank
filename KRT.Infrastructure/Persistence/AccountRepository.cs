@@ -8,16 +8,21 @@ namespace KRT.Infrastructure.Persistence;
 public class AccountRepository(KrtDbContext context) : IAccountRepository
 {
     public Task<Account?> GetByIdAsync(Guid id, CancellationToken ct) =>
-        context.Accounts.FirstOrDefaultAsync(a => a.Id == id, ct);
+        ExecuteAsync(() => context.Accounts.FirstOrDefaultAsync(a => a.Id == id, ct));
 
     public Task<bool> ExistsByCpfAsync(Cpf cpf, CancellationToken ct) =>
-        context.Accounts.AnyAsync(a => a.Cpf == cpf, ct);
+        ExecuteAsync(() => context.Accounts.AnyAsync(a => a.Cpf == cpf, ct));
 
     public Task AddAsync(Account account, CancellationToken ct)
     {
         context.Accounts.Add(account);
 
-        return SaveWithEventsAsync(account, ct);
+        return ExecuteAsync(async () =>
+        {
+            await SaveWithEventsAsync(account, ct);
+
+            return true;
+        });
     }
 
     // The account must come from GetByIdAsync on this repository: the row version read with it
@@ -29,7 +34,12 @@ public class AccountRepository(KrtDbContext context) : IAccountRepository
             throw new InvalidOperationException("The account must be read by this repository before it is updated.");
         }
 
-        return SaveWithEventsAsync(account, ct);
+        return ExecuteAsync(async () =>
+        {
+            await SaveWithEventsAsync(account, ct);
+
+            return true;
+        });
     }
 
     internal static bool IsDuplicateCpf(DbUpdateException exception) =>
@@ -38,6 +48,18 @@ public class AccountRepository(KrtDbContext context) : IAccountRepository
             SqlState: PostgresErrorCodes.UniqueViolation,
             ConstraintName: AccountConfiguration.CpfIndexName
         };
+
+    private static async Task<T> ExecuteAsync<T>(Func<Task<T>> operation)
+    {
+        try
+        {
+            return await operation();
+        }
+        catch (Exception exception) when (DatabaseFailure.IsUnavailable(exception))
+        {
+            throw new DatabaseUnavailableException(exception);
+        }
+    }
 
     // A single SaveChanges runs in one transaction, so the account and its events are saved together.
     private async Task SaveWithEventsAsync(Account account, CancellationToken ct)
