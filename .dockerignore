@@ -1,0 +1,9 @@
+**/bin
+**/obj
+.git
+.vs
+.env
+docs
+specs
+KRT.Tests
+KRT.IntegrationTests
