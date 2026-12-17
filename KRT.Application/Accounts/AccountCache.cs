@@ -14,9 +14,7 @@ internal static class AccountCache
     // Resolved on first use, so a host without time zone data does not break the type.
     private static readonly Lazy<TimeZoneInfo> Brasilia = new(FindBrasilia);
 
-    // The version changes whenever the cached format (CachedAccount, AccountResponse) changes, so
-    // entries written by an older release are never read as the new format.
-    public static string Key(Guid id) => $"account:v1:{id}";
+    public static string Key(Guid id) => AccountCacheKey.For(id);
 
     public static DateTimeOffset NextMidnightInBrasilia(DateTimeOffset now) => NextMidnight(now, Brasilia.Value);
 

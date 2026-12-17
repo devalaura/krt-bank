@@ -1,8 +1,7 @@
-using KRT.Domain.Events;
-
 namespace KRT.Application.Abstractions;
 
 public interface IEventPublisher
 {
-    Task PublishAsync(IDomainEvent domainEvent, CancellationToken ct);
+    /// <summary>Returns only after the broker confirms it has the message.</summary>
+    Task PublishAsync(EventMessage message, CancellationToken ct);
 }
