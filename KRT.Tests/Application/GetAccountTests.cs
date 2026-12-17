@@ -25,7 +25,7 @@ public class GetAccountTests
         _getAccount = new GetAccount(_repository, _cache, _timeProvider, Substitute.For<ILogger<GetAccount>>());
     }
 
-    private string Key => $"account:{_account.Id}";
+    private string Key => $"account:v1:{_account.Id}";
 
     [Fact]
     public async Task ExecuteAsync_CacheHit_DoesNotCallRepository()

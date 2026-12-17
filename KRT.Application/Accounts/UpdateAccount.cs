@@ -32,7 +32,7 @@ public class UpdateAccount(
         await repository.UpdateAsync(account, ct);
 
         var response = AccountResponse.From(account);
-        await cache.WriteAfterChangeAsync(id, new CachedAccount(response), now, logger);
+        await cache.WriteAfterChangeAsync(id, new CachedAccount(response), now, timeProvider, logger);
 
         return response;
     }

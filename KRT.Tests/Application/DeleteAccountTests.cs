@@ -17,7 +17,7 @@ public class DeleteAccountTests
 
     private readonly IAccountRepository _repository = Substitute.For<IAccountRepository>();
     private readonly ICacheService _cache = Substitute.For<ICacheService>();
-    private readonly TimeProvider _timeProvider = Substitute.For<TimeProvider>();
+    private readonly TimeProvider _timeProvider = Substitute.For<TimeProvider>().FireTimersAtOnce();
     private readonly DeleteAccount _deleteAccount;
     private readonly Account _account =
         Account.Create(FullName.Create("Maria da Silva"), Cpf.Create("529.982.247-25"), CreatedAt);
@@ -42,7 +42,7 @@ public class DeleteAccountTests
         Received.InOrder(() =>
         {
             _repository.UpdateAsync(_account, Arg.Any<CancellationToken>());
-            _cache.SetAsync($"account:{_account.Id}", new CachedAccount(null), NextMidnight, CancellationToken.None);
+            _cache.SetAsync($"account:v1:{_account.Id}", new CachedAccount(null), NextMidnight, CancellationToken.None);
         });
     }
 

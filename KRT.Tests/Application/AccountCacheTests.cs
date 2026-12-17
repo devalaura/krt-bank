@@ -53,13 +53,19 @@ public class AccountCacheTests
         var cache = Substitute.For<ICacheService>();
         var entry = new CachedAccount(null);
         var id = Guid.NewGuid();
-        cache.SetAsync($"account:{id}", entry, Arg.Any<DateTimeOffset>(), CancellationToken.None)
+        cache.SetAsync($"account:v1:{id}", entry, Arg.Any<DateTimeOffset>(), CancellationToken.None)
             .Returns(_ => throw new InvalidOperationException(), _ => Task.CompletedTask);
 
-        await cache.WriteAfterChangeAsync(id, entry, Parse("2026-12-16T13:20:00Z"), Substitute.For<ILogger>());
+        var timeProvider = Substitute.For<TimeProvider>().FireTimersAtOnce();
+
+        await cache.WriteAfterChangeAsync(
+            id, entry, Parse("2026-12-16T13:20:00Z"), timeProvider, Substitute.For<ILogger>());
 
         await cache.Received(2).SetAsync(
-            $"account:{id}", entry, Parse("2026-12-17T03:00:00Z"), CancellationToken.None);
+            $"account:v1:{id}", entry, Parse("2026-12-17T03:00:00Z"), CancellationToken.None);
+        // Waits before the second attempt, so a short Redis drop has time to recover.
+        timeProvider.Received(1).CreateTimer(
+            Arg.Any<TimerCallback>(), Arg.Any<object?>(), AccountCache.RetryDelay, Timeout.InfiniteTimeSpan);
     }
 
     [Fact]
@@ -70,7 +76,8 @@ public class AccountCacheTests
             .ThrowsAsync(new InvalidOperationException());
 
         await cache.WriteAfterChangeAsync(
-            Guid.NewGuid(), new CachedAccount(null), Parse("2026-12-16T13:20:00Z"), Substitute.For<ILogger>());
+            Guid.NewGuid(), new CachedAccount(null), Parse("2026-12-16T13:20:00Z"),
+            Substitute.For<TimeProvider>().FireTimersAtOnce(), Substitute.For<ILogger>());
 
         await cache.Received(2).SetAsync(
             Arg.Any<string>(), Arg.Any<CachedAccount>(), Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>());
