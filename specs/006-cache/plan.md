@@ -1,0 +1,116 @@
+# Implementation Plan: Cache com Redis
+
+**Branch**: `feature/cache` | **Date**: 2026-12-17 | **Spec**: [spec.md](spec.md)
+
+## Summary
+
+Implementar `ICacheService` com StackExchange.Redis na KRT.Infrastructure e registrá-lo no lugar do `NullCacheService` quando `ConnectionStrings:Cache` existir. A lógica de cache dos casos de uso não muda. Testar a tradução de TTL e a serialização com testes unitários (Redis substituído) e o comportamento real com Testcontainers.Redis, inclusive com o Redis fora do ar.
+
+## Technical Context
+
+**Language/Version**: C# 12 / .NET 8
+**Primary Dependencies**: `StackExchange.Redis` 2.x (Infrastructure); `Testcontainers.Redis` (IntegrationTests)
+**Testing**: KRT.Tests (NSubstitute, sem Redis); KRT.IntegrationTests (Docker)
+**Constraints**: CPF completo fora do cache; Api funciona sem Redis; Application não muda
+
+## Constitution Check
+
+| Regra | Como é atendida | Status |
+|---|---|---|
+| 1. Application define, Infrastructure implementa | `RedisCacheService : ICacheService` na Infrastructure | ✅ |
+| 3. Biblioteca só se resolve problema da spec | StackExchange.Redis: cache compartilhado (spec §6). `IDistributedCache` foi descartado: não tem `SET NX`, exigido por `SetIfAbsentAsync` | ✅ |
+| 4. Testes unitários sem Redis | `IConnectionMultiplexer`/`IDatabase` substituídos por NSubstitute | ✅ |
+| 5. CPF fora de chaves de cache | Chave `account:{id}`; valor `CachedAccount` com CPF mascarado | ✅ |
+| 5. Senhas fora do Git | Redis local sem senha; config por variável no container | ✅ |
+
+## Design
+
+### Estrutura
+
+```text
+KRT.Infrastructure/
+├── Caching/
+│   ├── NullCacheService.cs        (mantido como alternativa)
+│   └── RedisCacheService.cs
+└── DependencyInjection.cs         (escolhe Redis ou Null)
+
+KRT.Api/
+├── appsettings.json               (+ ConnectionStrings:Cache)
+└── Program.cs                     (aviso se cache nulo)
+
+KRT.Tests/Infrastructure/RedisCacheServiceTests.cs
+KRT.IntegrationTests/
+├── RedisFixture.cs
+├── RedisCacheServiceTests.cs
+└── Api/AccountsCacheTests.cs
+```
+
+### RedisCacheService
+
+`public sealed class RedisCacheService(IConnectionMultiplexer redis, TimeProvider timeProvider) : ICacheService`
+
+- `GetAsync<T>`: `StringGetAsync(key)`; vazio → `default`; senão `JsonSerializer.Deserialize<T>`.
+- `SetAsync<T>`: TTL = `expiresAt - timeProvider.GetUtcNow()`; se ≤ 0, não grava; senão `StringSetAsync(key, json, ttl)`.
+- `SetIfAbsentAsync<T>`: igual, com `When.NotExists`; retorna o `bool` do Redis (TTL ≤ 0 → `false`).
+- `RemoveAsync`: `KeyDeleteAsync(key)`.
+- JSON com `JsonSerializerDefaults.Web` (camelCase), o mesmo formato da resposta da Api.
+- `CancellationToken`: o StackExchange.Redis não o aceita; cada chamada usa `.WaitAsync(ct)`.
+- Exceções do Redis (`RedisConnectionException`, `RedisTimeoutException`) sobem sem tratamento: os casos de uso já capturam, logam e seguem pelo banco (etapa 3). Um único lugar trata a falha.
+
+### Registro
+
+```csharp
+var cacheConnection = configuration.GetConnectionString("Cache");
+if (string.IsNullOrWhiteSpace(cacheConnection))
+{
+    services.AddSingleton<ICacheService, NullCacheService>();
+}
+else
+{
+    var options = ConfigurationOptions.Parse(cacheConnection);
+    options.AbortOnConnectFail = false;   // sobe sem Redis e reconecta sozinho (FR-005)
+    services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(options));
+    services.AddSingleton<ICacheService, RedisCacheService>();
+}
+```
+
+- Timeouts: os padrão (5 s), por decisão do clarify. `AbortOnConnectFail = false` não é timeout: só impede que a Api deixe de subir com o Redis fora.
+- `Program.cs`: depois do `Build`, se `ICacheService` resolvido for `NullCacheService`, `LogWarning("Cache is not configured; every read goes to the database.")`.
+- `appsettings.json`: `"Cache": "localhost:6379"` em `ConnectionStrings`.
+- Dev: `docker run -d --name krt-redis -p 6379:6379 redis:7-alpine` (registrar no README da etapa 9; substituído pelo compose da etapa 8).
+
+### Decisões
+
+| Decisão | Origem |
+|---|---|
+| Redis em container em dev; Testcontainers.Redis nos testes | Clarify |
+| `ConnectionStrings:Cache` no appsettings, sem senha | Clarify |
+| Timeouts padrão (5 s) | Clarify |
+| Sem configuração → `NullCacheService` + aviso | Clarify |
+| StackExchange.Redis direto, sem `IDistributedCache` | Plano: `SET NX` |
+| `AbortOnConnectFail = false` | Plano: spec §6 (Redis fora não derruba a Api) |
+| Falhas do Redis tratadas só nos casos de uso | Plano: um único ponto, já testado |
+| Lógica de cache da Application inalterada | Plano |
+
+## Testes
+
+**Unitários (KRT.Tests/Infrastructure/RedisCacheServiceTests)** — `IDatabase` substituído:
+- `SetAsync` grava JSON com TTL = `expiresAt - now`; não grava se vencido.
+- `SetIfAbsentAsync` usa `When.NotExists` e devolve o resultado; vencido → `false` sem chamar o Redis.
+- `GetAsync` desserializa `CachedAccount` (com e sem conta) e retorna `default` para chave vazia.
+- `RemoveAsync` chama `KeyDeleteAsync`.
+- O JSON gravado não contém o CPF completo.
+
+**Integração**
+- `RedisFixture`: container `redis:7-alpine` (Testcontainers.Redis).
+- `RedisCacheServiceTests`: ida e volta; `SetIfAbsent` não sobrescreve; TTL aplicado (`KeyTimeToLiveAsync`); `Remove`.
+- `Api/AccountsCacheTests` (PostgreSQL + Redis):
+  - GET grava `account:{id}` com TTL até a meia-noite de Brasília.
+  - Prova de que o 2º GET vem do cache: alterar o nome direto no banco por SQL entre os dois GETs; o 2º GET devolve o nome antigo.
+  - PATCH sobrescreve a entrada; DELETE grava o marcador; GET seguinte 200 atualizado / 404.
+  - Redis fora: factory com `ConnectionStrings:Cache` apontando para porta fechada → POST, GET, PATCH e DELETE respondem normalmente e há aviso no log.
+- `KrtApiFactory`: novo parâmetro opcional para `ConnectionStrings:Cache`; os testes existentes passam `""` (cache nulo) para não depender de Redis local.
+
+## Complexity Tracking
+
+Nenhuma violação.
