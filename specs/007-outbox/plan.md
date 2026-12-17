@@ -149,3 +149,10 @@ Laço até o cancelamento: cria escopo, chama o processor; se `lidos == BatchSiz
 |---|---|---|
 | Colunas `AttemptCount`, `LastError`, `FailedAt` | Pedido no clarify (parar após 3) | Tentar para sempre: log infinito |
 | Transação com `SKIP LOCKED` | Pedido no clarify (várias instâncias) | Assumir instância única |
+
+## Ajustes na implementação
+
+- Além do `ContinuationTimeout`, `PublishAsync` tem um prazo de 5 s que cobre conectar e esperar a confirmação.
+- Falha ao conectar ou declarar o exchange, canal fechado por qualquer código diferente de 406 (precondição) e 311 (mensagem grande demais), e timeout contam como RabbitMQ indisponível: não gastam tentativa.
+- O worker só relê na hora quando o lote cheio foi todo publicado; `ProcessBatchAsync` devolve a quantidade publicada. Assim, um evento recusado não gasta as 3 tentativas em sequência.
+- Pacotes a mais na Infrastructure: `Microsoft.Extensions.Hosting.Abstractions` e `Microsoft.Extensions.Configuration.Binder`.

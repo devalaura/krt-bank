@@ -101,11 +101,15 @@ O `status` é o da conta depois da operação. No `AccountDeleted`, é sempre `I
 Fluxo com Outbox:
 
 1. O caso de uso grava a conta e o evento na mesma transação.
-2. O `OutboxWorker` lê os eventos pendentes.
-3. O worker remove a conta do cache e publica o evento em um exchange do RabbitMQ.
+2. O `OutboxWorker` lê os eventos pendentes com `FOR UPDATE SKIP LOCKED`, para que várias instâncias da Api não publiquem o mesmo evento.
+3. O worker remove a conta do cache e publica o evento no exchange topic `krt.accounts`, com a routing key `account.created`, `account.updated` ou `account.deleted`.
 4. O worker marca o evento como processado só depois da confirmação do RabbitMQ.
 
 Cada área tem a própria fila ligada ao exchange. Um evento pode chegar mais de uma vez, então o consumidor usa o `eventId` para ignorar repetições.
+
+Com o RabbitMQ fora do ar, os eventos ficam pendentes. Um evento que o RabbitMQ recusa 3 vezes recebe `FailedAt`, sai da fila de leitura e fica no banco para análise.
+
+Uma mensagem publicada sem nenhuma fila ligada é descartada: cada área só recebe os eventos posteriores à sua ligação. A ordem entre instâncias não é garantida; o consumidor compara `occurredAt`.
 
 ## Cache
 
@@ -117,7 +121,7 @@ Cada área tem a própria fila ligada ao exchange. Um evento pode chegar mais de
 - **Valor ilegível no Redis:** é apagado e tratado como ausente; a consulta busca no banco e grava de novo.
 - **Sem `ConnectionStrings:Cache`:** a Api usa um cache nulo, registra um aviso na subida e toda consulta vai ao banco.
 
-O worker (etapa 7) remove a chave depois. Isso corrige os casos em que a sobrescrita falhou. Até o worker rodar, uma leitura desatualizada ainda é possível.
+O worker também remove a chave antes de publicar cada evento. Isso corrige os casos em que a sobrescrita falhou. Até o worker rodar, uma leitura desatualizada ainda é possível.
 
 ## Testes unitários
 
@@ -142,6 +146,6 @@ Cada etapa termina com `dotnet test` passando e um commit.
 - [x] 4. PostgreSQL com EF Core e migrations
 - [x] 5. Controllers, tratamento de erros e Swagger
 - [x] 6. Cache com Redis
-- [ ] 7. Outbox, worker e RabbitMQ
+- [x] 7. Outbox, worker e RabbitMQ
 - [ ] 8. `docker-compose.yml` com a Api (e seu `Dockerfile`), PostgreSQL, Redis e RabbitMQ
 - [ ] 9. README

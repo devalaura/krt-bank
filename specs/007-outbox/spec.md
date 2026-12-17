@@ -81,3 +81,5 @@ Fora: `docker-compose.yml` e `Dockerfile` (etapa 8), README (etapa 9), os consum
 - Q: Várias instâncias? → A: `FOR UPDATE SKIP LOCKED`.
 - Q: Evento que falha sempre? → A: Para após **3** tentativas (resposta da usuária); fica no banco para análise. Falha por RabbitMQ fora não conta.
 - Q: Exchange e filas? → A: Exchange topic `krt.accounts`, routing key pelo tipo do evento; cada área cria e liga a própria fila.
+- Q: Mensagem sem nenhuma fila ligada é descartada; guardar num alternate exchange? → A: Não. Aceitar e documentar (README na etapa 9).
+- Q: Quanto esperar pelo broker? → A: 5 s (recomendação A3 da análise).
