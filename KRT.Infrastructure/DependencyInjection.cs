@@ -70,7 +70,8 @@ public static class DependencyInjection
 
         var options = configuration.GetSection("Outbox").Get<OutboxOptions>() ?? new OutboxOptions();
 
-        if (options.PollingInterval <= TimeSpan.Zero || options.BatchSize <= 0 || options.MaxAttempts <= 0)
+        if (options.PollingInterval <= TimeSpan.Zero || options.BatchSize <= 0 || options.MaxAttempts <= 0
+            || options.RetryDelay <= TimeSpan.Zero)
         {
             throw new InvalidOperationException("Outbox settings must be greater than zero.");
         }

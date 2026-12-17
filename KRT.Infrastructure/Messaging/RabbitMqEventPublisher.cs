@@ -55,7 +55,8 @@ public sealed class RabbitMqEventPublisher(Uri uri) : IEventPublisher, IAsyncDis
                     MessageId = message.EventId.ToString(),
                     Type = message.Type,
                     ContentType = "application/json",
-                    Timestamp = new AmqpTimestamp(DateTimeOffset.UtcNow.ToUnixTimeSeconds())
+                    // When the account changed, not when this attempt is made.
+                    Timestamp = new AmqpTimestamp(message.OccurredAt.ToUnixTimeSeconds())
                 };
 
                 await channel.BasicPublishAsync(

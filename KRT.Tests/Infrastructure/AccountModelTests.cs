@@ -74,9 +74,14 @@ public class AccountModelTests : IDisposable
 
         Assert.Equal("OutboxMessages", outbox.GetTableName());
         Assert.Equal("jsonb", outbox.FindProperty("Content")!.GetColumnType());
-        var index = Assert.Single(outbox.GetIndexes());
-        Assert.Equal("CreatedAt", Assert.Single(index.Properties).Name);
-        Assert.Equal("\"ProcessedAt\" IS NULL AND \"FailedAt\" IS NULL", index.GetFilter());
+        var indexes = outbox.GetIndexes().ToDictionary(i => i.GetDatabaseName()!);
+        var pending = indexes["IX_OutboxMessages_Pending"];
+        Assert.Equal("CreatedAt", Assert.Single(pending.Properties).Name);
+        Assert.Equal("\"ProcessedAt\" IS NULL AND \"FailedAt\" IS NULL", pending.GetFilter());
+        var byAccount = indexes["IX_OutboxMessages_Unpublished_Account"];
+        Assert.Equal(["AccountId", "CreatedAt"], byAccount.Properties.Select(p => p.Name));
+        Assert.Equal("\"ProcessedAt\" IS NULL", byAccount.GetFilter());
+        Assert.Equal(2, indexes.Count);
         Assert.Equal("uuid", outbox.FindProperty("AccountId")!.GetColumnType());
         Assert.Equal("character varying(500)", outbox.FindProperty("LastError")!.GetColumnType());
     }

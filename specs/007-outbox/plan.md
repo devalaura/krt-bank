@@ -4,7 +4,7 @@
 
 ## Summary
 
-Um `OutboxWorker` (`BackgroundService` hospedado na Api) lê em lotes os eventos pendentes com `FOR UPDATE SKIP LOCKED`, remove a conta do cache, publica no exchange topic `krt.accounts` do RabbitMQ com publisher confirms e marca o evento como processado. RabbitMQ fora do ar pausa o lote sem gastar tentativas; falha do próprio evento soma tentativas e, na 3ª, marca o evento como falho.
+Um `OutboxWorker` (`BackgroundService` hospedado na Api) lê em lotes os eventos pendentes com `FOR UPDATE SKIP LOCKED`, um por conta e em ordem, publica no exchange topic `krt.accounts` do RabbitMQ com publisher confirms, remove a conta do cache e marca o evento como processado. RabbitMQ fora do ar pausa o lote sem gastar tentativas; falha do próprio evento soma tentativas e, na 3ª, marca o evento como falho.
 
 ## Technical Context
 
@@ -45,7 +45,7 @@ KRT.Infrastructure/
 ├── Outbox/
 │   ├── OutboxProcessor.cs                 (scoped: um lote)
 │   └── OutboxWorker.cs                    (BackgroundService: laço)
-├── Persistence/OutboxMessage.cs           (+ AccountId, AttemptCount, LastError, FailedAt, RecordFailure)
+├── Persistence/OutboxMessage.cs           (+ AccountId, AttemptCount, LastError, NextAttemptAt, FailedAt, RecordFailure)
 ├── Persistence/Migrations/…_OutboxRetries  (nova)
 └── DependencyInjection.cs                 (registro condicional)
 ```
@@ -53,7 +53,7 @@ KRT.Infrastructure/
 ### Contratos
 
 ```csharp
-public sealed record EventMessage(Guid EventId, string Type, string Content);
+public sealed record EventMessage(Guid EventId, string Type, string Content, DateTimeOffset OccurredAt);
 
 public interface IEventPublisher
 {
@@ -75,24 +75,24 @@ public static class AccountCacheKey { public static string For(Guid id) => $"acc
 | `LastError` | `varchar(500)` null | `"{ExceptionType}: {Message}"` truncado |
 | `FailedAt` | `timestamptz` null | preenchido na tentativa `MaxAttempts` |
 
-- Método `RecordFailure(Exception ex, DateTimeOffset now, int maxAttempts)` na própria entidade.
+- Método `RecordFailure(Exception ex, DateTimeOffset now, int maxAttempts, TimeSpan retryDelay)` na própria entidade: `NextAttemptAt = now + retryDelay × 4^(tentativa−1)` (30 s, 2 min…); na última, `FailedAt`.
+- Migration `OutboxRetryBackoff`: coluna `NextAttemptAt` e índice `("AccountId", "CreatedAt")` filtrado por `"ProcessedAt" IS NULL`, para a checagem de evento anterior da conta.
 - Migration: adiciona colunas; preenche `AccountId` das linhas existentes com `("Content"->>'accountId')::uuid`; troca o índice parcial para `"ProcessedAt" IS NULL AND "FailedAt" IS NULL` (incluindo `CreatedAt` para a ordenação).
 
 ### OutboxProcessor.ProcessBatchAsync(ct) → int (quantidade lida)
 
 1. `BeginTransactionAsync`.
-2. `FromSql`: `SELECT * FROM "OutboxMessages" WHERE "ProcessedAt" IS NULL AND "FailedAt" IS NULL ORDER BY "CreatedAt" LIMIT {batchSize} FOR UPDATE SKIP LOCKED`.
+2. `FromSql`: pendentes (`ProcessedAt` e `FailedAt` nulos) com `NextAttemptAt` nulo ou vencido, sem evento anterior da mesma conta ainda não publicado (`NOT EXISTS`), `ORDER BY "CreatedAt", "Id" LIMIT {batchSize} FOR UPDATE OF m SKIP LOCKED`.
 3. Para cada mensagem, em ordem:
-   - `cache.RemoveAsync(AccountCacheKey.For(m.AccountId))` em try/catch → log de aviso.
-   - `publisher.PublishAsync(new EventMessage(m.Id, m.Type, m.Content))`.
-   - Sucesso → `ProcessedAt = now`.
+   - `publisher.PublishAsync(new EventMessage(m.Id, m.Type, m.Content, m.CreatedAt))`; o `Timestamp` AMQP é o `CreatedAt`.
+   - Sucesso → `cache.RemoveAsync(AccountCacheKey.For(m.AccountId))` em try/catch (log de aviso) e `ProcessedAt = now`.
    - `MessagingUnavailableException` → para o lote (as demais seguem pendentes, sem tentativa).
    - Outra exceção → `m.RecordFailure(...)`; se ficou falho, `LogError` com `EventId` e `Type`.
 4. `SaveChangesAsync` e `CommitAsync` (mesmo quando o lote parou no meio: o que foi publicado fica marcado).
 
 ### OutboxWorker
 
-Laço até o cancelamento: cria escopo, chama o processor; se `lidos == BatchSize`, repete na hora; senão espera `PollingInterval` (via `TimeProvider`). Exceção inesperada (ex. banco fora) → `LogError` e espera o intervalo; o worker nunca morre. `Task.Yield()` no início para não atrasar a subida da Api.
+Laço até o cancelamento: cria escopo, chama o processor; se publicou algo, repete na hora; senão espera `PollingInterval` (via `TimeProvider`). Exceção inesperada (ex. banco fora) → `LogError` e espera o intervalo; o worker nunca morre. `Task.Yield()` no início para não atrasar a subida da Api.
 
 ### RabbitMqEventPublisher
 
@@ -156,3 +156,12 @@ Laço até o cancelamento: cria escopo, chama o processor; se `lidos == BatchSiz
 - Falha ao conectar ou declarar o exchange, canal fechado por qualquer código diferente de 406 (precondição) e 311 (mensagem grande demais), e timeout contam como RabbitMQ indisponível: não gastam tentativa.
 - O worker só relê na hora quando o lote cheio foi todo publicado; `ProcessBatchAsync` devolve a quantidade publicada. Assim, um evento recusado não gasta as 3 tentativas em sequência.
 - Pacotes a mais na Infrastructure: `Microsoft.Extensions.Hosting.Abstractions` e `Microsoft.Extensions.Configuration.Binder`.
+
+## Code review 2026-12-17
+
+| Achado | Mudança |
+|---|---|
+| 3 tentativas gastas em ~10 s | `NextAttemptAt` com espera crescente (`Outbox:RetryDelay` 30 s, ×4); a leitura ignora eventos antes da hora |
+| Chave do cache apagada a cada leitura com o RabbitMQ fora | Remoção depois da publicação |
+| Evento recusado não segurava os seguintes da conta | `NOT EXISTS` de evento anterior não publicado; worker relê na hora se publicou algo |
+| `Timestamp` AMQP com a hora do envio | `EventMessage.OccurredAt` (= `CreatedAt` do Outbox) |

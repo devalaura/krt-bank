@@ -52,12 +52,16 @@ public sealed class OutboxProcessorTests(PostgresFixture postgres, RedisFixture 
     [Fact]
     public async Task ProcessBatchAsync_BrokerDown_MarksNothingAndUsesNoAttempt()
     {
-        await AddMessagesAsync(3);
+        var first = (await AddMessagesAsync(3)).First();
+        var key = AccountCacheKey.For(first.AccountId);
+        await redis.Connection.GetDatabase().StringSetAsync(key, "cached");
         await using var publisher = new RabbitMqEventPublisher(new Uri("amqp://krt@localhost:1"));
 
         var published = await ProcessAsync(publisher, Cache);
 
         Assert.Equal(0, published);
+        // Nothing was published, so the cache is left alone.
+        Assert.True(await redis.Connection.GetDatabase().KeyExistsAsync(key));
         Assert.All(await StoredAsync(), m =>
         {
             Assert.Null(m.ProcessedAt);
@@ -67,23 +71,64 @@ public sealed class OutboxProcessorTests(PostgresFixture postgres, RedisFixture 
     }
 
     [Fact]
-    public async Task ProcessBatchAsync_EventAlwaysRefused_FailsAtTheThirdAttempt()
+    public async Task ProcessBatchAsync_EventAlwaysRefused_WaitsLongerEachTimeAndFailsAtTheThirdAttempt()
     {
         await AddMessagesAsync(1);
         var publisher = new FakePublisher(_ => throw new InvalidOperationException("refused"));
+        var time = new ManualTime();
 
         for (var attempt = 1; attempt <= 3; attempt++)
         {
-            Assert.Equal(0, await ProcessAsync(publisher, Cache));
+            Assert.Equal(0, await ProcessAsync(publisher, Cache, time));
             var stored = (await StoredAsync()).Single();
             Assert.Equal(attempt, stored.AttemptCount);
             Assert.Equal(attempt == 3, stored.FailedAt is not null);
             Assert.Equal("InvalidOperationException: refused", stored.LastError);
+
+            if (attempt < 3)
+            {
+                // Not read again before its next attempt: 30 s, then 2 min.
+                var wait = stored.NextAttemptAt!.Value - time.Now;
+                Assert.Equal(Options.RetryDelay * Math.Pow(4, attempt - 1), wait);
+                time.Now += wait - TimeSpan.FromSeconds(1);
+                await ProcessAsync(publisher, Cache, time);
+                Assert.Equal(attempt, publisher.Calls.Count);
+                time.Now += TimeSpan.FromSeconds(1);
+            }
         }
 
-        await ProcessAsync(publisher, Cache);
+        time.Now += TimeSpan.FromDays(1);
+        await ProcessAsync(publisher, Cache, time);
 
         Assert.Equal(3, publisher.Calls.Count);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_RefusedEvent_HoldsBackLaterEventsOfItsAccountOnly()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var x = Guid.NewGuid();
+        var created = new AccountCreated(x, AccountStatus.Active, now);
+        var updated = new AccountUpdated(x, AccountStatus.Inactive, now.AddMilliseconds(1));
+        var other = new AccountCreated(Guid.NewGuid(), AccountStatus.Active, now.AddMilliseconds(2));
+        await AddAsync(created, updated, other);
+        var refuse = true;
+        var publisher = new FakePublisher(m =>
+            refuse && m.EventId == created.EventId ? throw new InvalidOperationException("refused") : Task.CompletedTask);
+        var time = new ManualTime();
+
+        Assert.Equal(1, await ProcessAsync(publisher, Cache, time));
+        Assert.DoesNotContain(publisher.Calls, m => m.EventId == updated.EventId);
+
+        refuse = false;
+        time.Now += TimeSpan.FromMinutes(1);
+        while (await ProcessAsync(publisher, Cache, time) > 0)
+        {
+        }
+
+        var ofX = publisher.Calls.Where(m => m.EventId != other.EventId).Select(m => m.EventId).ToList();
+        Assert.Equal([created.EventId, created.EventId, updated.EventId], ofX);
+        Assert.All(await StoredAsync(), m => Assert.NotNull(m.ProcessedAt));
     }
 
     [Fact]
@@ -150,13 +195,30 @@ public sealed class OutboxProcessorTests(PostgresFixture postgres, RedisFixture 
         return messages;
     }
 
-    private async Task<int> ProcessAsync(IEventPublisher publisher, ICacheService cache)
+    private async Task<int> ProcessAsync(IEventPublisher publisher, ICacheService cache, TimeProvider? time = null)
     {
         await using var context = postgres.CreateContext();
         var processor = new OutboxProcessor(
-            context, cache, publisher, TimeProvider.System, Options, NullLogger<OutboxProcessor>.Instance);
+            context, cache, publisher, time ?? TimeProvider.System, Options, NullLogger<OutboxProcessor>.Instance);
 
         return await processor.ProcessBatchAsync(CancellationToken.None);
+    }
+
+    private async Task AddAsync(params IDomainEvent[] events)
+    {
+        await using var context = postgres.CreateContext();
+        context.OutboxMessages.AddRange(events.Select(OutboxMessageFactory.From));
+        await context.SaveChangesAsync();
+    }
+
+    // A clock the test moves forward, to reach the next attempt without waiting.
+    private sealed class ManualTime : TimeProvider
+    {
+        // Whole seconds: PostgreSQL keeps microseconds, so finer times would not compare equal.
+        public DateTimeOffset Now { get; set; } = DateTimeOffset.FromUnixTimeSeconds(
+            DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 1);
+
+        public override DateTimeOffset GetUtcNow() => Now;
     }
 
     private async Task<List<OutboxMessage>> StoredAsync()

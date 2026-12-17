@@ -107,9 +107,9 @@ Fluxo com Outbox:
 
 Cada área tem a própria fila ligada ao exchange. Um evento pode chegar mais de uma vez, então o consumidor usa o `eventId` para ignorar repetições.
 
-Com o RabbitMQ fora do ar, os eventos ficam pendentes. Um evento que o RabbitMQ recusa 3 vezes recebe `FailedAt`, sai da fila de leitura e fica no banco para análise.
+Com o RabbitMQ fora do ar, os eventos ficam pendentes. Um evento recusado pelo RabbitMQ é tentado de novo depois de 30 s e depois de 2 min; na 3ª recusa recebe `FailedAt`, sai da fila de leitura e fica no banco para análise. Para reenviá-lo, limpar `FailedAt`, `AttemptCount` e `NextAttemptAt`.
 
-Uma mensagem publicada sem nenhuma fila ligada é descartada: cada área só recebe os eventos posteriores à sua ligação. A ordem entre instâncias não é garantida; o consumidor compara `occurredAt`.
+Uma mensagem publicada sem nenhuma fila ligada é descartada: cada área só recebe os eventos posteriores à sua ligação. Os eventos de uma conta saem um de cada vez e em ordem, mesmo com várias instâncias: enquanto um evento da conta não for publicado (pendente, esperando nova tentativa ou falho), os seguintes esperam. O `Timestamp` da mensagem é o momento da alteração.
 
 ## Cache
 
@@ -121,7 +121,7 @@ Uma mensagem publicada sem nenhuma fila ligada é descartada: cada área só rec
 - **Valor ilegível no Redis:** é apagado e tratado como ausente; a consulta busca no banco e grava de novo.
 - **Sem `ConnectionStrings:Cache`:** a Api usa um cache nulo, registra um aviso na subida e toda consulta vai ao banco.
 
-O worker também remove a chave antes de publicar cada evento. Isso corrige os casos em que a sobrescrita falhou. Até o worker rodar, uma leitura desatualizada ainda é possível.
+O worker também remove a chave depois de publicar cada evento. Isso corrige os casos em que a sobrescrita falhou. Até o worker rodar, uma leitura desatualizada ainda é possível; nesse caso, um consumidor que consulte a Api logo ao receber o evento pode ainda ler o valor antigo por alguns milissegundos. A remoção vem depois da publicação, e não antes, para que uma queda do RabbitMQ não apague a chave a cada leitura.
 
 ## Testes unitários
 

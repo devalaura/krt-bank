@@ -18,11 +18,17 @@ public class OutboxMessageConfiguration : IEntityTypeConfiguration<OutboxMessage
         builder.Property(m => m.AccountId);
         builder.Property(m => m.AttemptCount).HasDefaultValue(0);
         builder.Property(m => m.LastError).HasMaxLength(500);
+        builder.Property(m => m.NextAttemptAt);
         builder.Property(m => m.FailedAt);
 
         // What the worker reads: pending messages, oldest first.
         builder.HasIndex(m => m.CreatedAt)
             .HasDatabaseName("IX_OutboxMessages_Pending")
             .HasFilter("\"ProcessedAt\" IS NULL AND \"FailedAt\" IS NULL");
+
+        // Whether an account has an older message not yet published, which holds back the newer ones.
+        builder.HasIndex(m => new { m.AccountId, m.CreatedAt })
+            .HasDatabaseName("IX_OutboxMessages_Unpublished_Account")
+            .HasFilter("\"ProcessedAt\" IS NULL");
     }
 }

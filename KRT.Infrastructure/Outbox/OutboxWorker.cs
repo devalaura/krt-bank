@@ -30,9 +30,10 @@ public class OutboxWorker(
                 logger.LogError(exception, "Outbox processing failed");
             }
 
-            // A full batch that all went out means there may be more. Anything else waits, so that
-            // failing events do not use up their attempts at once.
-            if (published < options.BatchSize)
+            // Something went out: read again at once, since an account's next event is only read
+            // after the one before it is published. Nothing went out: wait. A refused event waits
+            // for its own NextAttemptAt, so reading again does not use up its attempts.
+            if (published == 0)
             {
                 try
                 {

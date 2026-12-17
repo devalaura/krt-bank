@@ -7,7 +7,10 @@ namespace KRT.IntegrationTests;
 
 public class RabbitMqEventPublisherTests(RabbitMqFixture rabbit) : IClassFixture<RabbitMqFixture>
 {
-    private static EventMessage NewMessage() => new(Guid.NewGuid(), "AccountCreated", "{\"type\":\"AccountCreated\"}");
+    private static readonly DateTimeOffset OccurredAt = new(2026, 12, 17, 13, 0, 0, TimeSpan.Zero);
+
+    private static EventMessage NewMessage() =>
+        new(Guid.NewGuid(), "AccountCreated", "{\"type\":\"AccountCreated\"}", OccurredAt);
 
     [Fact]
     public async Task PublishAsync_DeliversPersistentMessageWithRoutingKey()
@@ -23,6 +26,8 @@ public class RabbitMqEventPublisherTests(RabbitMqFixture rabbit) : IClassFixture
         Assert.Equal(message.EventId.ToString(), received.BasicProperties.MessageId);
         Assert.Equal("application/json", received.BasicProperties.ContentType);
         Assert.True(received.BasicProperties.Persistent);
+        // When the account changed, not when the message was sent.
+        Assert.Equal(OccurredAt.ToUnixTimeSeconds(), received.BasicProperties.Timestamp.UnixTime);
         Assert.Equal(message.Content, Encoding.UTF8.GetString(received.Body.Span));
     }
 
