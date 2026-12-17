@@ -2,7 +2,7 @@ using KRT.Application.Abstractions;
 
 namespace KRT.Infrastructure.Caching;
 
-// Caches nothing, so every read goes to the database. Replaced by Redis in stage 6.
+// Caches nothing, so every read goes to the database. Used when no Redis is configured.
 public class NullCacheService : ICacheService
 {
     public Task<T?> GetAsync<T>(string key, CancellationToken ct) => Task.FromResult<T?>(default);
