@@ -15,7 +15,14 @@ public class OutboxMessageConfiguration : IEntityTypeConfiguration<OutboxMessage
         builder.Property(m => m.Content).HasColumnType("jsonb").IsRequired();
         builder.Property(m => m.CreatedAt);
         builder.Property(m => m.ProcessedAt);
+        builder.Property(m => m.AccountId);
+        builder.Property(m => m.AttemptCount).HasDefaultValue(0);
+        builder.Property(m => m.LastError).HasMaxLength(500);
+        builder.Property(m => m.FailedAt);
 
-        builder.HasIndex(m => m.ProcessedAt).HasFilter("\"ProcessedAt\" IS NULL");
+        // What the worker reads: pending messages, oldest first.
+        builder.HasIndex(m => m.CreatedAt)
+            .HasDatabaseName("IX_OutboxMessages_Pending")
+            .HasFilter("\"ProcessedAt\" IS NULL AND \"FailedAt\" IS NULL");
     }
 }

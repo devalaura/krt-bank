@@ -17,6 +17,7 @@ public class OutboxMessageFactoryTests
         var message = OutboxMessageFactory.From(domainEvent);
 
         Assert.Equal(domainEvent.EventId, message.Id);
+        Assert.Equal(domainEvent.AccountId, message.AccountId);
         Assert.Equal("AccountUpdated", message.Type);
         Assert.Equal(Now, message.CreatedAt);
         Assert.Null(message.ProcessedAt);

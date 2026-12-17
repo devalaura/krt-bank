@@ -18,6 +18,7 @@ public static class OutboxMessageFactory
             occurredAt = domainEvent.OccurredAt.UtcDateTime
         });
 
-        return new OutboxMessage(domainEvent.EventId, type, content, domainEvent.OccurredAt);
+        return new OutboxMessage(
+            domainEvent.EventId, domainEvent.AccountId, type, content, domainEvent.OccurredAt);
     }
 }

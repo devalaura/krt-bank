@@ -74,7 +74,11 @@ public class AccountModelTests : IDisposable
 
         Assert.Equal("OutboxMessages", outbox.GetTableName());
         Assert.Equal("jsonb", outbox.FindProperty("Content")!.GetColumnType());
-        Assert.Equal("\"ProcessedAt\" IS NULL", Assert.Single(outbox.GetIndexes()).GetFilter());
+        var index = Assert.Single(outbox.GetIndexes());
+        Assert.Equal("CreatedAt", Assert.Single(index.Properties).Name);
+        Assert.Equal("\"ProcessedAt\" IS NULL AND \"FailedAt\" IS NULL", index.GetFilter());
+        Assert.Equal("uuid", outbox.FindProperty("AccountId")!.GetColumnType());
+        Assert.Equal("character varying(500)", outbox.FindProperty("LastError")!.GetColumnType());
     }
 
     [Fact]
