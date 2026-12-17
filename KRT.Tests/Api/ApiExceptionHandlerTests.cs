@@ -23,6 +23,13 @@ public class ApiExceptionHandlerTests
             "The account was changed by another request. Try again."
         },
         {
+            new BadHttpRequestException(Secret, StatusCodes.Status413PayloadTooLarge), 413, "Invalid request",
+            "The request could not be read."
+        },
+        {
+            new BadHttpRequestException(Secret), 400, "Invalid request", "The request could not be read."
+        },
+        {
             new DatabaseUnavailableException(new TimeoutException(Secret)), 503, "Service unavailable",
             "The service is temporarily unavailable. Try again later."
         },
@@ -36,7 +43,7 @@ public class ApiExceptionHandlerTests
     public async Task TryHandleAsync_Exception_WritesProblemDetails(
         Exception exception, int status, string title, string detail)
     {
-        var (handled, context, body) = await HandleAsync(exception, CancellationToken.None);
+        var (handled, context, body) = await HandleAsync(exception);
 
         Assert.True(handled);
         Assert.Equal(status, context.Response.StatusCode);
@@ -53,7 +60,7 @@ public class ApiExceptionHandlerTests
     public async Task TryHandleAsync_AcceptWithoutJson_StillWritesProblemDetails()
     {
         var (handled, context, body) = await HandleAsync(
-            new AccountNotFoundException(Guid.NewGuid()), CancellationToken.None, "text/html");
+            new AccountNotFoundException(Guid.NewGuid()), "text/html");
 
         Assert.True(handled);
         Assert.Equal(404, context.Response.StatusCode);
@@ -61,20 +68,11 @@ public class ApiExceptionHandlerTests
         Assert.Contains("traceId", body);
     }
 
-    [Fact]
-    public async Task TryHandleAsync_RequestAborted_WritesNoBody()
-    {
-        var (handled, _, body) = await HandleAsync(new OperationCanceledException(), new CancellationToken(true));
-
-        Assert.True(handled);
-        Assert.Empty(body);
-    }
-
     private static async Task<(bool, HttpContext, string)> HandleAsync(
-        Exception exception, CancellationToken aborted, string accept = "application/json")
+        Exception exception, string accept = "application/json")
     {
         await using var services = new ServiceCollection().AddLogging().AddProblemDetails().BuildServiceProvider();
-        var context = new DefaultHttpContext { RequestServices = services, RequestAborted = aborted };
+        var context = new DefaultHttpContext { RequestServices = services };
         context.Response.Body = new MemoryStream();
         context.Request.Headers.Accept = accept;
         var handler = new ApiExceptionHandler(

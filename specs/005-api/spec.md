@@ -42,14 +42,15 @@ Fora: Redis (etapa 6), RabbitMQ, `OutboxWorker` e implementação de `IEventPubl
 ### Edge Cases
 
 - `{id}` que não é GUID → 404 (restrição de rota `:guid`).
-- Cancelamento pelo cliente não é registrado como erro 500.
+- Cancelamento pelo cliente não é registrado como erro 500 (o middleware do .NET 8 responde 499).
+- Corpo grande demais ou malformado no nível do HTTP → 413 ou 400, não 500.
 - A Api sobe sem Redis e sem RabbitMQ: o cache nulo faz toda consulta ir ao banco.
 
 ## Requirements *(mandatory)*
 
 - **FR-001**: Rotas e códigos MUST seguir a tabela "Endpoints" do `docs/plan.md`, mais 409 em PATCH/DELETE por concorrência.
 - **FR-002**: Controllers MUST NOT ter regra de negócio: só chamam `ExecuteAsync` e escolhem o status de sucesso.
-- **FR-003**: Exceções MUST ser traduzidas para `ProblemDetails` num único `IExceptionHandler`: `DomainException`/`ValidationException` → 400; `AccountNotFoundException` → 404; `DuplicateCpfException`/`ConcurrencyConflictException` → 409; `DatabaseUnavailableException` → 503; demais → 500.
+- **FR-003**: Exceções MUST ser traduzidas para `ProblemDetails` num único `IExceptionHandler`: `DomainException`/`ValidationException` → 400; `AccountNotFoundException` → 404; `DuplicateCpfException`/`ConcurrencyConflictException` → 409; `BadHttpRequestException` do Kestrel → o status dela (413, 400…); `DatabaseUnavailableException` → 503; demais → 500.
 - **FR-004**: 400, 404 e 409 MUST trazer a mensagem da exceção (em inglês, sem dados pessoais); 500 e 503 MUST trazer só texto genérico, com o detalhe no log.
 - **FR-005**: A detecção de "banco indisponível" MUST ficar na Infrastructure (quem conhece o Npgsql): o `AccountRepository` traduz a falha de conexão em `DatabaseUnavailableException`, definida na Application. A Api MUST NOT usar a Infrastructure além do registro de dependências.
 - **FR-009**: A tabela "Endpoints" do `docs/plan.md` MUST listar 409 (alteração concorrente) em PATCH e DELETE.

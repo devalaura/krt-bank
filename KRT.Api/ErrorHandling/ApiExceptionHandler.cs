@@ -6,20 +6,13 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace KRT.Api.ErrorHandling;
 
-// The single place where exceptions become HTTP error responses.
+// The single place where exceptions become HTTP error responses. A request canceled by the
+// client never gets here: ExceptionHandlerMiddleware answers 499 before calling the handlers.
 public class ApiExceptionHandler(IProblemDetailsService problemDetails, ILogger<ApiExceptionHandler> logger)
     : IExceptionHandler
 {
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken ct)
     {
-        if (exception is OperationCanceledException && httpContext.RequestAborted.IsCancellationRequested)
-        {
-            logger.LogInformation("Request canceled by the client");
-            httpContext.Response.StatusCode = StatusCodes.Status499ClientClosedRequest;
-
-            return true;
-        }
-
         var (status, title, detail) = exception switch
         {
             DomainException or ValidationException =>
@@ -28,6 +21,9 @@ public class ApiExceptionHandler(IProblemDetailsService problemDetails, ILogger<
                 (StatusCodes.Status404NotFound, "Account not found", exception.Message),
             DuplicateCpfException or ConcurrencyConflictException =>
                 (StatusCodes.Status409Conflict, "Conflict", exception.Message),
+            // Raised by Kestrel while reading the body: too large (413), malformed (400) and others.
+            BadHttpRequestException badRequest =>
+                (badRequest.StatusCode, "Invalid request", "The request could not be read."),
             DatabaseUnavailableException =>
                 (StatusCodes.Status503ServiceUnavailable, "Service unavailable",
                     "The service is temporarily unavailable. Try again later."),
@@ -43,6 +39,24 @@ public class ApiExceptionHandler(IProblemDetailsService problemDetails, ILogger<
             logger.LogInformation("Request refused with status {Status}: {Error}", status, exception.GetType().Name);
         }
 
+        try
+        {
+            await WriteProblemAsync(httpContext, status, title, detail, ct);
+        }
+        catch (Exception writeException) when (writeException is not OperationCanceledException)
+        {
+            // The middleware's own log of this failure is turned off in appsettings.
+            logger.LogError(writeException, "Could not write the error response");
+
+            throw;
+        }
+
+        return true;
+    }
+
+    private async Task WriteProblemAsync(
+        HttpContext httpContext, int status, string title, string detail, CancellationToken ct)
+    {
         httpContext.Response.StatusCode = status;
 
         var problem = new ProblemDetails { Status = status, Title = title, Detail = detail };
@@ -54,7 +68,5 @@ public class ApiExceptionHandler(IProblemDetailsService problemDetails, ILogger<
         {
             await httpContext.Response.WriteAsJsonAsync(problem, options: null, "application/problem+json", ct);
         }
-
-        return true;
     }
 }

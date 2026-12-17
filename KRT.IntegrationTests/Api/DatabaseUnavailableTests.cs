@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.Extensions.Logging;
 
 namespace KRT.IntegrationTests.Api;
 
@@ -15,7 +16,7 @@ public class DatabaseUnavailableTests
 
         var response = await factory.CreateClient().GetAsync($"/accounts/{Guid.NewGuid()}");
 
-        await AssertUnavailableAsync(response);
+        await AssertUnavailableAsync(response, factory);
     }
 
     [Fact]
@@ -26,15 +27,17 @@ public class DatabaseUnavailableTests
         var response = await factory.CreateClient().PostAsJsonAsync(
             "/accounts", new { holderName = "Maria da Silva", cpf = "529.982.247-25" });
 
-        await AssertUnavailableAsync(response);
+        await AssertUnavailableAsync(response, factory);
     }
 
-    private static async Task AssertUnavailableAsync(HttpResponseMessage response)
+    private static async Task AssertUnavailableAsync(HttpResponseMessage response, KrtApiFactory factory)
     {
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync();
         Assert.Contains("The service is temporarily unavailable. Try again later.", body);
         Assert.DoesNotContain("Npgsql", body);
         Assert.DoesNotContain("localhost", body);
+        // Logged once, by the exception handler, and not again by EF Core.
+        Assert.Single(factory.Logs, log => log.Level >= LogLevel.Error);
     }
 }

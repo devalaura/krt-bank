@@ -10,7 +10,7 @@
 | A2 | Inconsistency | MEDIUM | `docs/plan.md` "Api → Infrastructure só para registrar as dependências" × detecção do 503 | Na primeira versão, o handler da Api chamava `DatabaseFailure` da Infrastructure. | Resolvido por decisão da usuária: o repositório lança `DatabaseUnavailableException` (Application); a Api usa a Infrastructure só no registro (FR-005, T005–T005b, T017). |
 | A3 | Coverage | LOW | `docs/spec.md` §6 (cache diário) | Com `NullCacheService`, toda consulta vai ao banco até a etapa 6. | Esperado (clarify); a etapa 6 cumpre o requisito. |
 | A4 | Underspecification | LOW | `docs/spec.md` §5 (avisos) | Eventos acumulam no Outbox sem publicação até a etapa 7. | Esperado (clarify). |
-| A5 | Risk | LOW | plan.md 503 | `DatabaseFailure` reconhece só `NpgsqlException` não-servidor; uma falha de conexão embrulhada de outro jeito cairia em 500. | Teste de integração com porta fechada (T013) valida o caminho real. |
+| A5 | Risk | LOW | plan.md 503 | `DatabaseFailure` reconhece só `NpgsqlException` não-servidor; uma falha de conexão embrulhada de outro jeito cairia em 500. | Teste de integração com porta fechada (T013) valida o caminho real. Após o code review: `PostgresException` das classes 08, 53 e 57P (banco subindo, desligando, sem conexões livres) também vira 503. |
 
 Nenhum problema CRITICAL ou HIGH. A5 da etapa 4 (503 com banco fora) fica resolvido aqui.
 

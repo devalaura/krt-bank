@@ -31,6 +31,29 @@ public class DatabaseFailureTests
         Assert.False(DatabaseFailure.IsUnavailable(new DbUpdateException("save", serverError)));
     }
 
+    [Theory]
+    [InlineData(PostgresErrorCodes.CannotConnectNow)]
+    [InlineData(PostgresErrorCodes.AdminShutdown)]
+    [InlineData(PostgresErrorCodes.CrashShutdown)]
+    [InlineData(PostgresErrorCodes.TooManyConnections)]
+    [InlineData(PostgresErrorCodes.ConnectionFailure)]
+    public void IsUnavailable_ServerNotReady_ReturnsTrue(string sqlState)
+    {
+        var serverError = new PostgresException("error", "FATAL", "FATAL", sqlState);
+
+        Assert.True(DatabaseFailure.IsUnavailable(new DbUpdateException("save", serverError)));
+    }
+
+    [Theory]
+    [InlineData(PostgresErrorCodes.UniqueViolation)]
+    [InlineData(PostgresErrorCodes.QueryCanceled)]
+    public void IsUnavailable_OtherServerError_ReturnsFalse(string sqlState)
+    {
+        var serverError = new PostgresException("error", "ERROR", "ERROR", sqlState);
+
+        Assert.False(DatabaseFailure.IsUnavailable(serverError));
+    }
+
     [Fact]
     public void IsUnavailable_Cancellation_ReturnsFalse()
     {

@@ -53,7 +53,7 @@ KRT.IntegrationTests/Api/
 
 ### AccountsController
 
-`[ApiController] [Route("accounts")] [Produces("application/json")]`. Casos de uso injetados por `[FromServices]` em cada ação.
+`[ApiController] [Route("accounts")]`. Casos de uso injetados por `[FromServices]` em cada ação. Sem `[Produces("application/json")]`: ele trocaria o `application/problem+json` dos 400 automáticos do `[ApiController]` por `application/json`.
 
 | Ação | Rota | Retorno |
 |---|---|---|
@@ -90,16 +90,18 @@ app.UseStatusCodePages();   // 404 de rota/GUID inválido também em ProblemDeta
 | `AccountNotFoundException` | 404 | "Account not found" | `exception.Message` |
 | `DuplicateCpfException`, `ConcurrencyConflictException` | 409 | "Conflict" | `exception.Message` |
 | `DatabaseUnavailableException` | 503 | "Service unavailable" | "The service is temporarily unavailable. Try again later." |
-| `OperationCanceledException` com `RequestAborted` cancelado | — | não escreve resposta; log `Information` | — |
+| `BadHttpRequestException` (Kestrel, ao ler o corpo) | o `StatusCode` dela (413, 400…) | "Invalid request" | "The request could not be read." |
 | demais | 500 | "Internal server error" | "An unexpected error occurred." |
 
-- Escreve com `IProblemDetailsService` (inclui `traceId`). 4xx: sem log de erro (log `Information`); 500/503: `LogError(exception, ...)`.
+- Cancelamento pelo cliente (`OperationCanceledException` com `RequestAborted` cancelado) não chega ao handler: o `ExceptionHandlerMiddleware` do .NET 8 já responde 499 sem corpo e loga em `Debug`.
+- Escreve com `IProblemDetailsService` (inclui `traceId`). 4xx: sem log de erro (log `Information`); 500/503: `LogError(exception, ...)`. Se escrever a resposta falhar, o handler loga o erro e relança.
+- Logs sem duplicação: o log do `ExceptionHandlerMiddleware` fica desligado (registraria 400/404/409 como erro), e as categorias `Microsoft.EntityFrameworkCore.Database.Connection`, `.Query` e `.Update` ficam em `Critical`, porque o handler já loga a exceção.
 - 400 de model binding (JSON malformado, corpo nulo) já sai como `ValidationProblemDetails` pelo `[ApiController]`; o texto padrão do ASP.NET não expõe detalhes internos.
 
 ### Banco indisponível (Application + Infrastructure)
 
 - **`DatabaseUnavailableException`** (Application/Exceptions): construtor `(Exception innerException)`, mensagem fixa `"The database is unavailable."`. O handler não expõe essa mensagem; usa o texto genérico do 503.
-- **`DatabaseFailure.IsUnavailable(Exception ex)`** (Infrastructure, `internal static`, visível ao KRT.Tests): percorre `InnerException`; verdadeiro para `NpgsqlException` que **não** é `PostgresException` (falha de conexão, socket, timeout), ou `TimeoutException`/`SocketException` dentro dela. `PostgresException` (erro do servidor) continua 500.
+- **`DatabaseFailure.IsUnavailable(Exception ex)`** (Infrastructure, `internal static`, visível ao KRT.Tests): percorre `InnerException`; verdadeiro para `NpgsqlException` que **não** é `PostgresException` (falha de conexão, socket, timeout), ou `TimeoutException`/`SocketException` dentro dela. `PostgresException` (resposta do servidor) só é indisponibilidade nas classes `08` (conexão), `53` (recursos, como excesso de conexões) e `57P` (banco desligando ou subindo); as demais continuam 500. `OperationCanceledException` nunca é indisponibilidade.
 - **`AccountRepository`**: os quatro métodos (`GetByIdAsync`, `ExistsByCpfAsync`, `AddAsync`, `UpdateAsync`) passam por um helper `ExecuteAsync(Func<Task<T>>)` com `catch (Exception ex) when (DatabaseFailure.IsUnavailable(ex)) → throw new DatabaseUnavailableException(ex)`. A tradução existente para `DuplicateCpfException`/`ConcurrencyConflictException` continua antes, no `SaveWithEventsAsync`.
 - O `MigrateAsync` da subida em Development não passa pelo repositório: com o banco fora, a Api não sobe (comportamento esperado em dev).
 
@@ -129,7 +131,7 @@ Remove `/weatherforecast/`. Variáveis `@baseUrl` e `@accountId`; requisições:
 
 **Unitários (KRT.Tests/Api, adicionar ref ao KRT.Api)** — `ApiExceptionHandler` com `DefaultHttpContext`, `IProblemDetailsService` real (via `ServiceCollection().AddProblemDetails()`) e `ILogger` substituto: um teste por linha da tabela; 500 e 503 sem a mensagem original no corpo.
 
-**Unitários (KRT.Tests/Infrastructure/DatabaseFailureTests)** — `IsUnavailable` verdadeiro para `NpgsqlException` e para ela encadeada; falso para `PostgresException` e exceções comuns.
+**Unitários (KRT.Tests/Infrastructure/DatabaseFailureTests)** — `IsUnavailable` verdadeiro para `NpgsqlException`, para ela encadeada e para `PostgresException` das classes 08, 53 e 57P; falso para as demais `PostgresException`, cancelamento e exceções comuns.
 
 **Integração (KRT.IntegrationTests/Api)** — `KrtApiFactory : WebApplicationFactory<Program>`, ambiente `Testing`, `ConnectionStrings:Accounts` do container (`PostgresFixture` existente):
 - POST 201 com `Location` e CPF mascarado; GET 200; PATCH nome; PATCH status `inactive`; PATCH sem mudança mantém `updatedAt`; DELETE 204 e GET 404.
