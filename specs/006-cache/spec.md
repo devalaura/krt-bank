@@ -40,7 +40,7 @@ Fora: RabbitMQ, `OutboxWorker` (incluindo a segunda remoção da chave), `docker
 - **FR-002**: Valores MUST ser serializados em JSON (System.Text.Json) e a validade MUST ser absoluta (`expiresAt`), convertida em TTL a partir do `TimeProvider`.
 - **FR-003**: A connection string MUST vir de `ConnectionStrings:Cache` (appsettings, sem senha; `ConnectionStrings__Cache` no container).
 - **FR-004**: Sem `ConnectionStrings:Cache`, o `NullCacheService` MUST ser registrado e um aviso MUST ser logado na subida.
-- **FR-005**: A Api MUST subir e funcionar com o Redis fora do ar, reconectando sozinha; os timeouts são os padrão do StackExchange.Redis (5 s).
+- **FR-005**: A Api MUST subir e funcionar com o Redis fora do ar, reconectando sozinha; os timeouts são os padrão do StackExchange.Redis (5 s). Com a conexão caída, os comandos MUST falhar na hora (`BacklogPolicy.FailFast`), sem esperar o timeout.
 - **FR-006**: Falhas do Redis MUST NOT falhar nenhuma operação (já garantido pelos casos de uso, que capturam e logam).
 - **FR-007**: Testes unitários MUST NOT acessar o Redis; integração usa Testcontainers.Redis.
 
@@ -61,4 +61,5 @@ Fora: RabbitMQ, `OutboxWorker` (incluindo a segunda remoção da chave), `docker
 - Q: Como rodar o Redis em dev e nos testes? → A: Em dev, container `redis:7-alpine` subido à mão (substituído pelo compose da etapa 8); nos testes, Testcontainers.Redis.
 - Q: Onde fica a connection string? → A: `ConnectionStrings:Cache = "localhost:6379"` no `appsettings.json`, sem senha; `ConnectionStrings__Cache` no container.
 - Q: Timeouts? → A: Padrão do StackExchange.Redis (5 s).
+- Q: Com o Redis parado, cada requisição levava cerca de 12 s; esperar ou falhar na hora? → A: Falhar na hora (`BacklogPolicy.FailFast`), sem mudar os timeouts.
 - Q: Sem connection string? → A: Usa o `NullCacheService` e loga um aviso.

@@ -111,11 +111,12 @@ Cada área tem a própria fila ligada ao exchange. Um evento pode chegar mais de
 
 - **Chave:** `account:{id}`.
 - **Validade:** até a próxima meia-noite de Brasília, calculada com `TimeProvider` para poder ser testada.
-- **Consulta:** procura no Redis. Se não achar, busca no banco e grava no Redis.
-- **Alteração e exclusão:** remove a chave logo depois de salvar no banco.
-- **Falha no Redis:** registra no log e segue pelo banco.
+- **Consulta:** procura no Redis. Se não achar, busca no banco e grava no Redis, somente se a chave ainda estiver vazia.
+- **Alteração e exclusão:** logo depois de salvar no banco, sobrescrevem a chave com os dados novos ou com um marcador de conta excluída.
+- **Falha no Redis:** registra no log e segue pelo banco. Com a conexão caída, o comando falha na hora (`BacklogPolicy.FailFast`), sem esperar o timeout.
+- **Sem `ConnectionStrings:Cache`:** a Api usa um cache nulo, registra um aviso na subida e toda consulta vai ao banco.
 
-O worker remove a chave uma segunda vez. Isso corrige os casos em que a primeira remoção falhou ou em que uma consulta simultânea regravou o dado antigo. Até o worker rodar, uma leitura desatualizada ainda é possível por um curto período.
+O worker (etapa 7) remove a chave depois. Isso corrige os casos em que a sobrescrita falhou. Até o worker rodar, uma leitura desatualizada ainda é possível.
 
 ## Testes unitários
 
@@ -139,7 +140,7 @@ Cada etapa termina com `dotnet test` passando e um commit.
 - [x] 3. Casos de uso e seus testes
 - [x] 4. PostgreSQL com EF Core e migrations
 - [x] 5. Controllers, tratamento de erros e Swagger
-- [ ] 6. Cache com Redis
+- [x] 6. Cache com Redis
 - [ ] 7. Outbox, worker e RabbitMQ
 - [ ] 8. `docker-compose.yml` com a Api (e seu `Dockerfile`), PostgreSQL, Redis e RabbitMQ
 - [ ] 9. README

@@ -75,6 +75,7 @@ else
 ```
 
 - Timeouts: os padrão (5 s), por decisão do clarify. `AbortOnConnectFail = false` não é timeout: só impede que a Api deixe de subir com o Redis fora.
+- `BacklogPolicy = BacklogPolicy.FailFast`: com a conexão caída, o comando falha na hora em vez de ficar na fila até o timeout. Numa queda muito curta, uma gravação que esperaria a reconexão é descartada.
 - `Program.cs`: depois do `Build`, se `ICacheService` resolvido for `NullCacheService`, `LogWarning("Cache is not configured; every read goes to the database.")`.
 - `appsettings.json`: `"Cache": "localhost:6379"` em `ConnectionStrings`.
 - Dev: `docker run -d --name krt-redis -p 6379:6379 redis:7-alpine` (registrar no README da etapa 9; substituído pelo compose da etapa 8).
@@ -89,6 +90,7 @@ else
 | Sem configuração → `NullCacheService` + aviso | Clarify |
 | StackExchange.Redis direto, sem `IDistributedCache` | Plano: `SET NX` |
 | `AbortOnConnectFail = false` | Plano: spec §6 (Redis fora não derruba a Api) |
+| `BacklogPolicy.FailFast` | Usuária, após medir cerca de 12 s por requisição com o Redis parado |
 | Falhas do Redis tratadas só nos casos de uso | Plano: um único ponto, já testado |
 | Lógica de cache da Application inalterada | Plano |
 
