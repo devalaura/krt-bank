@@ -6,7 +6,8 @@ using Microsoft.Extensions.Logging;
 namespace KRT.IntegrationTests.Api;
 
 // Runs outside Development, so it does not migrate: the PostgresFixture already did.
-public sealed class KrtApiFactory(string connectionString, string cacheConnection = "") : WebApplicationFactory<Program>
+public sealed class KrtApiFactory(string connectionString, string cacheConnection = "", string messagingConnection = "")
+    : WebApplicationFactory<Program>
 {
     public ConcurrentQueue<(LogLevel Level, string Text)> Logs { get; } = new();
 
@@ -15,6 +16,7 @@ public sealed class KrtApiFactory(string connectionString, string cacheConnectio
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:Accounts", connectionString);
         builder.UseSetting("ConnectionStrings:Cache", cacheConnection); // empty: no cache
+        builder.UseSetting("ConnectionStrings:Messaging", messagingConnection); // empty: no worker
         builder.ConfigureLogging(logging => logging.AddProvider(new CollectingLoggerProvider(Logs)));
     }
 

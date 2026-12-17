@@ -1,6 +1,8 @@
 using KRT.Application.Abstractions;
 using KRT.Domain.Accounts;
 using KRT.Infrastructure.Caching;
+using KRT.Infrastructure.Messaging;
+using KRT.Infrastructure.Outbox;
 using KRT.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -27,6 +29,7 @@ public static class DependencyInjection
         services.AddScoped<IAccountRepository, AccountRepository>();
         services.AddSingleton(TimeProvider.System);
         AddCache(services, configuration.GetConnectionString("Cache"));
+        AddMessaging(services, configuration);
 
         return services;
     }
@@ -41,10 +44,43 @@ public static class DependencyInjection
         }
     }
 
+    public static void WarnIfMessagingIsDisabled(this IServiceProvider services)
+    {
+        if (string.IsNullOrWhiteSpace(services.GetRequiredService<IConfiguration>().GetConnectionString("Messaging")))
+        {
+            services.GetRequiredService<ILogger<OutboxWorker>>()
+                .LogWarning("Messaging is not configured; events stay pending in the outbox.");
+        }
+    }
+
     public static async Task MigrateDatabaseAsync(this IServiceProvider services)
     {
         using var scope = services.CreateScope();
         await scope.ServiceProvider.GetRequiredService<KrtDbContext>().Database.MigrateAsync();
+    }
+
+    private static void AddMessaging(IServiceCollection services, IConfiguration configuration)
+    {
+        var connectionString = configuration.GetConnectionString("Messaging");
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            return;
+        }
+
+        var options = configuration.GetSection("Outbox").Get<OutboxOptions>() ?? new OutboxOptions();
+
+        if (options.PollingInterval <= TimeSpan.Zero || options.BatchSize <= 0 || options.MaxAttempts <= 0
+            || options.RetryDelay <= TimeSpan.Zero)
+        {
+            throw new InvalidOperationException("Outbox settings must be greater than zero.");
+        }
+
+        var uri = new Uri(connectionString);
+        services.AddSingleton(options);
+        services.AddSingleton<IEventPublisher>(_ => new RabbitMqEventPublisher(uri));
+        services.AddScoped<OutboxProcessor>();
+        services.AddHostedService<OutboxWorker>();
     }
 
     private static void AddCache(IServiceCollection services, string? connectionString)

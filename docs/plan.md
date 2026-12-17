@@ -101,11 +101,15 @@ O `status` é o da conta depois da operação. No `AccountDeleted`, é sempre `I
 Fluxo com Outbox:
 
 1. O caso de uso grava a conta e o evento na mesma transação.
-2. O `OutboxWorker` lê os eventos pendentes.
-3. O worker remove a conta do cache e publica o evento em um exchange do RabbitMQ.
+2. O `OutboxWorker` lê os eventos pendentes com `FOR UPDATE SKIP LOCKED`, para que várias instâncias da Api não publiquem o mesmo evento.
+3. O worker remove a conta do cache e publica o evento no exchange topic `krt.accounts`, com a routing key `account.created`, `account.updated` ou `account.deleted`.
 4. O worker marca o evento como processado só depois da confirmação do RabbitMQ.
 
 Cada área tem a própria fila ligada ao exchange. Um evento pode chegar mais de uma vez, então o consumidor usa o `eventId` para ignorar repetições.
+
+Com o RabbitMQ fora do ar, os eventos ficam pendentes. Um evento recusado pelo RabbitMQ é tentado de novo depois de 30 s e depois de 2 min; na 3ª recusa recebe `FailedAt`, sai da fila de leitura e fica no banco para análise. Para reenviá-lo, limpar `FailedAt`, `AttemptCount` e `NextAttemptAt`.
+
+Uma mensagem publicada sem nenhuma fila ligada é descartada: cada área só recebe os eventos posteriores à sua ligação. Os eventos de uma conta saem um de cada vez e em ordem, mesmo com várias instâncias: enquanto um evento da conta não for publicado (pendente, esperando nova tentativa ou falho), os seguintes esperam. O `Timestamp` da mensagem é o momento da alteração.
 
 ## Cache
 
@@ -117,7 +121,7 @@ Cada área tem a própria fila ligada ao exchange. Um evento pode chegar mais de
 - **Valor ilegível no Redis:** é apagado e tratado como ausente; a consulta busca no banco e grava de novo.
 - **Sem `ConnectionStrings:Cache`:** a Api usa um cache nulo, registra um aviso na subida e toda consulta vai ao banco.
 
-O worker (etapa 7) remove a chave depois. Isso corrige os casos em que a sobrescrita falhou. Até o worker rodar, uma leitura desatualizada ainda é possível.
+O worker também remove a chave depois de publicar cada evento. Isso corrige os casos em que a sobrescrita falhou. Até o worker rodar, uma leitura desatualizada ainda é possível; nesse caso, um consumidor que consulte a Api logo ao receber o evento pode ainda ler o valor antigo por alguns milissegundos. A remoção vem depois da publicação, e não antes, para que uma queda do RabbitMQ não apague a chave a cada leitura.
 
 ## Testes unitários
 
@@ -142,6 +146,6 @@ Cada etapa termina com `dotnet test` passando e um commit.
 - [x] 4. PostgreSQL com EF Core e migrations
 - [x] 5. Controllers, tratamento de erros e Swagger
 - [x] 6. Cache com Redis
-- [ ] 7. Outbox, worker e RabbitMQ
+- [x] 7. Outbox, worker e RabbitMQ
 - [ ] 8. `docker-compose.yml` com a Api (e seu `Dockerfile`), PostgreSQL, Redis e RabbitMQ
 - [ ] 9. README
