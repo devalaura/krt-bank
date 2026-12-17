@@ -109,3 +109,9 @@ Sem testes automatizados novos (a etapa não muda regra de negócio). Verificaç
 - `docker compose down` + `up` → conta criada antes continua lá.
 - `docker compose stop redis rabbitmq` → GET e POST continuam respondendo.
 - `dotnet test` verde.
+
+## Resultado da implementação
+
+- A2 confirmado: com as definições importadas, o RabbitMQ não cria usuário (login 401). O `docker-compose.yml` acrescenta o usuário `krt` às definições na inicialização do container, com o hash da senha do `.env`; `RABBITMQ_DEFAULT_USER` não é usado.
+- A `api` ganhou um healthcheck de porta, para os quatro serviços ficarem `healthy` (US1.1).
+- `.gitattributes` mantém LF nos arquivos de `docker/rabbitmq/`.
