@@ -1,6 +1,44 @@
-@KRT.Api_HostAddress = http://localhost:5207
+# Fictitious data. Run the POST first: the next requests use the id it returns.
+@baseUrl = http://localhost:5207
 
-GET {{KRT.Api_HostAddress}}/weatherforecast/
-Accept: application/json
+# @name createAccount
+POST {{baseUrl}}/accounts
+Content-Type: application/json
+
+{
+  "holderName": "Maria da Silva",
+  "cpf": "529.982.247-25"
+}
 
 ###
+@accountId = {{createAccount.response.body.$.id}}
+
+GET {{baseUrl}}/accounts/{{accountId}}
+
+###
+PATCH {{baseUrl}}/accounts/{{accountId}}
+Content-Type: application/json
+
+{
+  "holderName": "Maria Souza"
+}
+
+###
+PATCH {{baseUrl}}/accounts/{{accountId}}
+Content-Type: application/json
+
+{
+  "status": "inactive"
+}
+
+### No field: 400
+PATCH {{baseUrl}}/accounts/{{accountId}}
+Content-Type: application/json
+
+{}
+
+###
+DELETE {{baseUrl}}/accounts/{{accountId}}
+
+### After the DELETE: 404
+GET {{baseUrl}}/accounts/{{accountId}}

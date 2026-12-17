@@ -11,6 +11,7 @@
 
   <ItemGroup>
     <PackageReference Include="coverlet.collector" Version="6.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="8.0.34" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
     <PackageReference Include="Testcontainers.PostgreSql" Version="4.17.0" />
     <PackageReference Include="xunit" Version="2.5.3" />
@@ -25,6 +26,7 @@
     <ProjectReference Include="..\KRT.Infrastructure\KRT.Infrastructure.csproj" />
     <ProjectReference Include="..\KRT.Domain\KRT.Domain.csproj" />
     <ProjectReference Include="..\KRT.Application\KRT.Application.csproj" />
+    <ProjectReference Include="..\KRT.Api\KRT.Api.csproj" />
   </ItemGroup>
 
 </Project>

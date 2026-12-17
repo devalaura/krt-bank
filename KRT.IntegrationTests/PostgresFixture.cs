@@ -8,10 +8,12 @@ public sealed class PostgresFixture : IAsyncLifetime
 {
     private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:16-alpine").Build();
 
+    public string ConnectionString => _container.GetConnectionString();
+
     public KrtDbContext CreateContext()
     {
         var options = new DbContextOptionsBuilder<KrtDbContext>()
-            .UseNpgsql(_container.GetConnectionString())
+            .UseNpgsql(ConnectionString)
             .Options;
 
         return new KrtDbContext(options);
