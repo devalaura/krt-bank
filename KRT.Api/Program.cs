@@ -22,6 +22,8 @@ builder.Services.AddScoped<DeleteAccount>();
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.
+app.Services.WarnIfCacheIsDisabled();
+
 app.UseExceptionHandler();
 app.UseStatusCodePages(); // unknown routes and ids also answer with ProblemDetails
 
