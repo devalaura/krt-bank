@@ -20,7 +20,7 @@ Implementar `ICacheService` com StackExchange.Redis na KRT.Infrastructure e regi
 | 1. Application define, Infrastructure implementa | `RedisCacheService : ICacheService` na Infrastructure | ✅ |
 | 3. Biblioteca só se resolve problema da spec | StackExchange.Redis: cache compartilhado (spec §6). `IDistributedCache` foi descartado: não tem `SET NX`, exigido por `SetIfAbsentAsync` | ✅ |
 | 4. Testes unitários sem Redis | `IConnectionMultiplexer`/`IDatabase` substituídos por NSubstitute | ✅ |
-| 5. CPF fora de chaves de cache | Chave `account:{id}`; valor `CachedAccount` com CPF mascarado | ✅ |
+| 5. CPF fora de chaves de cache | Chave `account:v1:{id}`; valor `CachedAccount` com CPF mascarado | ✅ |
 | 5. Senhas fora do Git | Redis local sem senha; config por variável no container | ✅ |
 
 ## Design
@@ -49,7 +49,7 @@ KRT.IntegrationTests/
 
 `public sealed class RedisCacheService(IConnectionMultiplexer redis, TimeProvider timeProvider) : ICacheService`
 
-- `GetAsync<T>`: `StringGetAsync(key)`; vazio → `default`; senão `JsonSerializer.Deserialize<T>`.
+- `GetAsync<T>`: `StringGetAsync(key)`; vazio → `default`; senão `JsonSerializer.Deserialize<T>`; JSON ilegível → apaga a chave e devolve `default`.
 - `SetAsync<T>`: TTL = `expiresAt - timeProvider.GetUtcNow()`; se ≤ 0, não grava; senão `StringSetAsync(key, json, ttl)`.
 - `SetIfAbsentAsync<T>`: igual, com `When.NotExists`; retorna o `bool` do Redis (TTL ≤ 0 → `false`).
 - `RemoveAsync`: `KeyDeleteAsync(key)`.
@@ -74,9 +74,9 @@ else
 }
 ```
 
-- Timeouts: os padrão (5 s), por decisão do clarify. `AbortOnConnectFail = false` não é timeout: só impede que a Api deixe de subir com o Redis fora.
+- Timeouts: 1 s para conexão, comandos síncronos e assíncronos (o clarify tinha mantido os 5 s padrão; o code review reduziu, pois com o Redis travado cada requisição esperava até ~10 s). `AbortOnConnectFail = false` não é timeout: só impede que a Api deixe de subir com o Redis fora.
 - `BacklogPolicy = BacklogPolicy.FailFast`: com a conexão caída, o comando falha na hora em vez de ficar na fila até o timeout. Numa queda muito curta, uma gravação que esperaria a reconexão é descartada.
-- `Program.cs`: depois do `Build`, se `ICacheService` resolvido for `NullCacheService`, `LogWarning("Cache is not configured; every read goes to the database.")`.
+- `Program.cs`: depois do `Build`, se `ConnectionStrings:Cache` estiver vazia (lida da configuração, sem resolver o cache, para não conectar ao Redis na subida), `LogWarning("Cache is not configured; every read goes to the database.")`.
 - `appsettings.json`: `"Cache": "localhost:6379"` em `ConnectionStrings`.
 - Dev: `docker run -d --name krt-redis -p 6379:6379 redis:7-alpine` (registrar no README da etapa 9; substituído pelo compose da etapa 8).
 
@@ -86,7 +86,9 @@ else
 |---|---|
 | Redis em container em dev; Testcontainers.Redis nos testes | Clarify |
 | `ConnectionStrings:Cache` no appsettings, sem senha | Clarify |
-| Timeouts padrão (5 s) | Clarify |
+| Timeouts de 1 s | Code review (antes: padrão de 5 s, do clarify) |
+| Chave versionada `account:v1:{id}`; valor ilegível é apagado | Code review |
+| Segunda gravação após PATCH/DELETE espera 1 s | Code review: com FailFast, as duas tentativas falhavam juntas numa queda curta |
 | Sem configuração → `NullCacheService` + aviso | Clarify |
 | StackExchange.Redis direto, sem `IDistributedCache` | Plano: `SET NX` |
 | `AbortOnConnectFail = false` | Plano: spec §6 (Redis fora não derruba a Api) |
@@ -107,7 +109,7 @@ else
 - `RedisFixture`: container `redis:7-alpine` (Testcontainers.Redis).
 - `RedisCacheServiceTests`: ida e volta; `SetIfAbsent` não sobrescreve; TTL aplicado (`KeyTimeToLiveAsync`); `Remove`.
 - `Api/AccountsCacheTests` (PostgreSQL + Redis):
-  - GET grava `account:{id}` com TTL até a meia-noite de Brasília.
+  - GET grava `account:v1:{id}` com TTL até a meia-noite de Brasília.
   - Prova de que o 2º GET vem do cache: alterar o nome direto no banco por SQL entre os dois GETs; o 2º GET devolve o nome antigo.
   - PATCH sobrescreve a entrada; DELETE grava o marcador; GET seguinte 200 atualizado / 404.
   - Redis fora: factory com `ConnectionStrings:Cache` apontando para porta fechada → POST, GET, PATCH e DELETE respondem normalmente e há aviso no log.

@@ -25,11 +25,11 @@ public sealed class AccountsCacheTests(PostgresFixture postgres, RedisFixture re
 
         await client.GetAsync($"/accounts/{id}");
 
-        var value = (string)(await Cache.StringGetAsync($"account:{id}"))!;
+        var value = (string)(await Cache.StringGetAsync($"account:v1:{id}"))!;
         Assert.Contains("***.982.247-**", value);
         Assert.DoesNotContain("52998224725", value);
         Assert.DoesNotContain("529.982.247-25", value);
-        var ttl = (await Cache.KeyTimeToLiveAsync($"account:{id}"))!.Value;
+        var ttl = (await Cache.KeyTimeToLiveAsync($"account:v1:{id}"))!.Value;
         var expiresAt = DateTime.UtcNow + ttl;
         // Midnight in Brasília is 03:00 UTC.
         Assert.InRange(ttl, TimeSpan.Zero, TimeSpan.FromDays(1));
@@ -64,12 +64,12 @@ public sealed class AccountsCacheTests(PostgresFixture postgres, RedisFixture re
 
         await client.PatchAsJsonAsync($"/accounts/{id}", new { holderName = "Maria Souza" });
 
-        Assert.Contains("Maria Souza", (string)(await Cache.StringGetAsync($"account:{id}"))!);
+        Assert.Contains("Maria Souza", (string)(await Cache.StringGetAsync($"account:v1:{id}"))!);
         Assert.Equal("Maria Souza", await HolderNameAsync(client, id));
 
         await client.DeleteAsync($"/accounts/{id}");
 
-        Assert.Equal("{\"account\":null}", await Cache.StringGetAsync($"account:{id}"));
+        Assert.Equal("{\"account\":null}", await Cache.StringGetAsync($"account:v1:{id}"));
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/accounts/{id}")).StatusCode);
     }
 
@@ -88,8 +88,9 @@ public sealed class AccountsCacheTests(PostgresFixture postgres, RedisFixture re
         Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/accounts/{id}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/accounts/{id}")).StatusCode);
         Assert.Contains(factory.Logs, log => log.Level == LogLevel.Warning && log.Text.Contains("Cache unavailable"));
-        // Commands fail at once while disconnected; waiting for the 5 s timeouts would take far longer.
-        Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(5), $"Took {elapsed.Elapsed}");
+        // About 3 s: the 1 s connection attempt plus a 1 s wait before each change retries its write.
+        // Queueing each command until its 1 s timeout would take about 9 s.
+        Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(6), $"Took {elapsed.Elapsed}");
     }
 
     [Fact]

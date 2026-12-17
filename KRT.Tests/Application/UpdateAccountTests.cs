@@ -18,7 +18,7 @@ public class UpdateAccountTests
 
     private readonly IAccountRepository _repository = Substitute.For<IAccountRepository>();
     private readonly ICacheService _cache = Substitute.For<ICacheService>();
-    private readonly TimeProvider _timeProvider = Substitute.For<TimeProvider>();
+    private readonly TimeProvider _timeProvider = Substitute.For<TimeProvider>().FireTimersAtOnce();
     private readonly UpdateAccount _updateAccount;
     private readonly Account _account =
         Account.Create(FullName.Create("Maria da Silva"), Cpf.Create("529.982.247-25"), CreatedAt);
@@ -44,7 +44,7 @@ public class UpdateAccountTests
         Received.InOrder(() =>
         {
             _repository.UpdateAsync(_account, Arg.Any<CancellationToken>());
-            _cache.SetAsync($"account:{_account.Id}", new CachedAccount(response), NextMidnight, CancellationToken.None);
+            _cache.SetAsync($"account:v1:{_account.Id}", new CachedAccount(response), NextMidnight, CancellationToken.None);
         });
     }
 
@@ -147,7 +147,7 @@ public class UpdateAccountTests
             _account.Id, new UpdateAccountRequest("Maria Souza", null), cancellation.Token);
 
         await _cache.Received(1).SetAsync(
-            $"account:{_account.Id}", Arg.Any<CachedAccount>(), NextMidnight, CancellationToken.None);
+            $"account:v1:{_account.Id}", Arg.Any<CachedAccount>(), NextMidnight, CancellationToken.None);
     }
 
     private Task<AccountResponse> ExecuteAsync(string? holderName, string? status)

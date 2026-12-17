@@ -7,10 +7,16 @@ internal static class AccountCache
 {
     private const int WriteAttempts = 2;
 
+    // Long enough for the Redis client to reconnect after a short drop: while it is disconnected,
+    // commands fail at once, so a retry right away would fail too.
+    internal static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(1);
+
     // Resolved on first use, so a host without time zone data does not break the type.
     private static readonly Lazy<TimeZoneInfo> Brasilia = new(FindBrasilia);
 
-    public static string Key(Guid id) => $"account:{id}";
+    // The version changes whenever the cached format (CachedAccount, AccountResponse) changes, so
+    // entries written by an older release are never read as the new format.
+    public static string Key(Guid id) => $"account:v1:{id}";
 
     public static DateTimeOffset NextMidnightInBrasilia(DateTimeOffset now) => NextMidnight(now, Brasilia.Value);
 
@@ -46,7 +52,8 @@ internal static class AccountCache
     // only writes when the key is empty, from putting the old account back.
     // Runs after the save, so it ignores the request's cancellation and never fails it.
     public static async Task WriteAfterChangeAsync(
-        this ICacheService cache, Guid id, CachedAccount entry, DateTimeOffset now, ILogger logger)
+        this ICacheService cache, Guid id, CachedAccount entry, DateTimeOffset now, TimeProvider timeProvider,
+        ILogger logger)
     {
         var expiresAt = NextMidnightInBrasilia(now);
 
@@ -61,6 +68,7 @@ internal static class AccountCache
             catch (Exception ex) when (attempt < WriteAttempts)
             {
                 logger.LogWarning(ex, "Cache unavailable for account {AccountId}, retrying", id);
+                await Task.Delay(RetryDelay, timeProvider);
             }
             catch (Exception ex)
             {

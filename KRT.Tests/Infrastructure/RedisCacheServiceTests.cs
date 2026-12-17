@@ -92,6 +92,17 @@ public class RedisCacheServiceTests
         Assert.Null(await _cache.GetAsync<CachedAccount>(Key, CancellationToken.None));
     }
 
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("{\"account\":\"text\"}")]
+    public async Task GetAsync_UnreadableEntry_DeletesKeyAndReturnsDefault(string stored)
+    {
+        _database.StringGetAsync(Key).Returns(stored);
+
+        Assert.Null(await _cache.GetAsync<CachedAccount>(Key, CancellationToken.None));
+        await _database.Received(1).KeyDeleteAsync(Key);
+    }
+
     [Fact]
     public async Task RemoveAsync_DeletesKey()
     {

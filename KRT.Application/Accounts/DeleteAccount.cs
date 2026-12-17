@@ -19,6 +19,6 @@ public class DeleteAccount(
         account.Delete(now);
 
         await repository.UpdateAsync(account, ct);
-        await cache.WriteAfterChangeAsync(id, new CachedAccount(null), now, logger);
+        await cache.WriteAfterChangeAsync(id, new CachedAccount(null), now, timeProvider, logger);
     }
 }

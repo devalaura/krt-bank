@@ -12,6 +12,8 @@ namespace KRT.Infrastructure;
 
 public static class DependencyInjection
 {
+    private const int CacheTimeoutMilliseconds = 1000;
+
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         var connectionString = configuration.GetConnectionString("Accounts");
@@ -31,7 +33,8 @@ public static class DependencyInjection
 
     public static void WarnIfCacheIsDisabled(this IServiceProvider services)
     {
-        if (services.GetRequiredService<ICacheService>() is NullCacheService)
+        // Reads the configuration instead of resolving the cache, which would connect to Redis here.
+        if (string.IsNullOrWhiteSpace(services.GetRequiredService<IConfiguration>().GetConnectionString("Cache")))
         {
             services.GetRequiredService<ILogger<NullCacheService>>()
                 .LogWarning("Cache is not configured; every read goes to the database.");
@@ -57,6 +60,11 @@ public static class DependencyInjection
         options.AbortOnConnectFail = false; // the Api starts without Redis and reconnects on its own
         // While disconnected, fail at once instead of queueing each command until it times out.
         options.BacklogPolicy = BacklogPolicy.FailFast;
+        // The cache is optional and the database always answers, so a Redis that hangs or is out
+        // of reach costs at most one second per command (the defaults are five).
+        options.ConnectTimeout = CacheTimeoutMilliseconds;
+        options.AsyncTimeout = CacheTimeoutMilliseconds;
+        options.SyncTimeout = CacheTimeoutMilliseconds;
         services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(options));
         services.AddSingleton<ICacheService, RedisCacheService>();
     }

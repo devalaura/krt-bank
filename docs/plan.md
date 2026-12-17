@@ -109,11 +109,12 @@ Cada área tem a própria fila ligada ao exchange. Um evento pode chegar mais de
 
 ## Cache
 
-- **Chave:** `account:{id}`.
+- **Chave:** `account:v1:{id}`. A versão muda quando o formato gravado muda, para que um valor de uma versão anterior nunca seja lido no formato novo.
 - **Validade:** até a próxima meia-noite de Brasília, calculada com `TimeProvider` para poder ser testada.
 - **Consulta:** procura no Redis. Se não achar, busca no banco e grava no Redis, somente se a chave ainda estiver vazia.
-- **Alteração e exclusão:** logo depois de salvar no banco, sobrescrevem a chave com os dados novos ou com um marcador de conta excluída.
-- **Falha no Redis:** registra no log e segue pelo banco. Com a conexão caída, o comando falha na hora (`BacklogPolicy.FailFast`), sem esperar o timeout.
+- **Alteração e exclusão:** logo depois de salvar no banco, sobrescrevem a chave com os dados novos ou com um marcador de conta excluída. Se a gravação falhar, tenta de novo depois de 1 s, tempo para o Redis reconectar após uma queda curta.
+- **Falha no Redis:** registra no log e segue pelo banco. Com a conexão caída, o comando falha na hora (`BacklogPolicy.FailFast`), sem esperar o timeout. Os timeouts são de 1 s (o padrão é 5 s), porque o banco sempre responde.
+- **Valor ilegível no Redis:** é apagado e tratado como ausente; a consulta busca no banco e grava de novo.
 - **Sem `ConnectionStrings:Cache`:** a Api usa um cache nulo, registra um aviso na subida e toda consulta vai ao banco.
 
 O worker (etapa 7) remove a chave depois. Isso corrige os casos em que a sobrescrita falhou. Até o worker rodar, uma leitura desatualizada ainda é possível.

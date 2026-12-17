@@ -14,7 +14,23 @@ public sealed class RedisCacheService(IConnectionMultiplexer redis, TimeProvider
     {
         var value = await redis.GetDatabase().StringGetAsync(key).WaitAsync(ct);
 
-        return value.IsNullOrEmpty ? default : JsonSerializer.Deserialize<T>(value.ToString(), Json);
+        if (value.IsNullOrEmpty)
+        {
+            return default;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<T>(value.ToString(), Json);
+        }
+        catch (JsonException)
+        {
+            // An entry that cannot be read is removed and treated as missing; otherwise the next
+            // read, which only writes to an empty key, would never replace it.
+            await redis.GetDatabase().KeyDeleteAsync(key).WaitAsync(ct);
+
+            return default;
+        }
     }
 
     public Task SetAsync<T>(string key, T value, DateTimeOffset expiresAt, CancellationToken ct) =>

@@ -18,7 +18,7 @@ Fora: RabbitMQ, `OutboxWorker` (incluindo a segunda remoção da chave), `docker
 
 **Independent Test**: integração com Redis e PostgreSQL em Testcontainers.
 
-1. **Given** uma conta não consultada hoje, **When** `GET /accounts/{id}`, **Then** busca no banco e grava `account:{id}` no Redis com validade até a próxima meia-noite de Brasília.
+1. **Given** uma conta não consultada hoje, **When** `GET /accounts/{id}`, **Then** busca no banco e grava `account:v1:{id}` no Redis com validade até a próxima meia-noite de Brasília.
 2. **Given** a conta já está no Redis, **When** `GET` de novo, **Then** responde a partir do Redis (o banco não é consultado).
 3. **Given** uma conta em cache, **When** `PATCH` ou `DELETE`, **Then** a entrada é sobrescrita (dados novos ou marcador de excluída), e o `GET` seguinte reflete a mudança (200 atualizado ou 404).
 
@@ -31,6 +31,7 @@ Fora: RabbitMQ, `OutboxWorker` (incluindo a segunda remoção da chave), `docker
 ### Edge Cases
 
 - Validade já vencida (`expiresAt` ≤ agora) não grava nada.
+- Valor ilegível (outro formato) é apagado e tratado como ausente.
 - O valor em cache nunca contém o CPF completo (é o `AccountResponse` mascarado); a chave só tem o ID.
 - Cancelamento da requisição não deixa a operação do Redis pendurada além do timeout.
 
@@ -40,7 +41,7 @@ Fora: RabbitMQ, `OutboxWorker` (incluindo a segunda remoção da chave), `docker
 - **FR-002**: Valores MUST ser serializados em JSON (System.Text.Json) e a validade MUST ser absoluta (`expiresAt`), convertida em TTL a partir do `TimeProvider`.
 - **FR-003**: A connection string MUST vir de `ConnectionStrings:Cache` (appsettings, sem senha; `ConnectionStrings__Cache` no container).
 - **FR-004**: Sem `ConnectionStrings:Cache`, o `NullCacheService` MUST ser registrado e um aviso MUST ser logado na subida.
-- **FR-005**: A Api MUST subir e funcionar com o Redis fora do ar, reconectando sozinha; os timeouts são os padrão do StackExchange.Redis (5 s). Com a conexão caída, os comandos MUST falhar na hora (`BacklogPolicy.FailFast`), sem esperar o timeout.
+- **FR-005**: A Api MUST subir e funcionar com o Redis fora do ar, reconectando sozinha; os timeouts (conexão, síncrono e assíncrono) são de 1 s, menores que o padrão de 5 s, porque o cache é opcional e o banco sempre responde. Com a conexão caída, os comandos MUST falhar na hora (`BacklogPolicy.FailFast`), sem esperar o timeout.
 - **FR-006**: Falhas do Redis MUST NOT falhar nenhuma operação (já garantido pelos casos de uso, que capturam e logam).
 - **FR-007**: Testes unitários MUST NOT acessar o Redis; integração usa Testcontainers.Redis.
 
@@ -63,3 +64,10 @@ Fora: RabbitMQ, `OutboxWorker` (incluindo a segunda remoção da chave), `docker
 - Q: Timeouts? → A: Padrão do StackExchange.Redis (5 s).
 - Q: Com o Redis parado, cada requisição levava cerca de 12 s; esperar ou falhar na hora? → A: Falhar na hora (`BacklogPolicy.FailFast`), sem mudar os timeouts.
 - Q: Sem connection string? → A: Usa o `NullCacheService` e loga um aviso.
+
+### Code review 2026-12-17
+
+- Timeouts de 5 s deixavam cada requisição até ~10 s mais lenta com o Redis travado → passam a 1 s.
+- Com FailFast, as duas tentativas de gravação após PATCH/DELETE falhavam juntas numa queda curta → a segunda espera 1 s (`AccountCache.RetryDelay`).
+- Valor ilegível nunca era substituído (o GET só grava em chave vazia) → `RedisCacheService.GetAsync` apaga a chave e devolve vazio; a chave passa a `account:v1:{id}`.
+- O aviso de cache nulo conectava ao Redis na subida → passa a ler a configuração.
