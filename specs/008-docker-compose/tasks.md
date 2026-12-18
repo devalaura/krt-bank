@@ -10,7 +10,7 @@
 
 ## Phase 2: US1 - Imagem da Api (P1)
 
-- [x] T003 Criar `KRT.Api/Dockerfile` multi-stage, não-root, porta 8080 (FR-001); `docker build -f KRT.Api/Dockerfile .` passa
+- [x] T003 Criar `Api/Dockerfile` multi-stage, não-root, porta 8080 (FR-001); `docker build -f Api/Dockerfile .` passa
 
 ## Phase 3: US2 - RabbitMQ pré-definido (P1)
 

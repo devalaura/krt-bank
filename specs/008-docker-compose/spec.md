@@ -41,7 +41,7 @@ Fora: README (etapa 9), mudanças de regra de negócio, ambiente de produção.
 
 ## Requirements *(mandatory)*
 
-- **FR-001**: `KRT.Api/Dockerfile` MUST ser multi-stage (SDK 8 para build, ASP.NET 8 para execução), rodar como usuário não-root e escutar HTTP na porta 8080.
+- **FR-001**: `Api/Dockerfile` MUST ser multi-stage (SDK 8 para build, ASP.NET 8 para execução), rodar como usuário não-root e escutar HTTP na porta 8080.
 - **FR-002**: `docker-compose.yml` MUST ter os serviços `api`, `postgres` (16-alpine), `redis` (7-alpine) e `rabbitmq` (3-management), com healthchecks e `depends_on: condition: service_healthy`.
 - **FR-003**: Senhas MUST vir de um `.env` (ignorado pelo Git); `.env.example` com nomes e valores de exemplo é versionado; variável ausente faz o compose falhar (`${VAR:?mensagem}`).
 - **FR-004**: Só MUST ser publicados na máquina, em `127.0.0.1`: a Api (8080) e o painel do RabbitMQ (15672). PostgreSQL, Redis e AMQP ficam só na rede interna.

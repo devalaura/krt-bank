@@ -9,7 +9,7 @@
 | A1 | Risk | MEDIUM | `Account.EnsureNotBeforeLastChange` (Domain) × `TimeProvider` em várias instâncias | Com relógios de instâncias levemente diferentes, um PATCH/DELETE logo após outra alteração pode receber `now` anterior ao `UpdatedAt` e virar `DomainException` → 400. | Resolvido na revisão do PR #2: `ChangeTime.For` usa a data da última alteração quando o relógio local está atrás dela. |
 | A2 | Underspecification | LOW | `IAccountRepository` (Domain) | O contrato não diz que a implementação grava `DomainEvents` no Outbox e depois chama `ClearDomainEvents()`. | Registrar no plan da etapa 4/7 e, se quiser, num `<summary>` da interface. |
 | A3 | Constitution | LOW | plan.md / constituição §1 | "Application depende só do Domain" — `Microsoft.Extensions.Logging.Abstractions` é pacote, não projeto, e resolve requisitos da spec (§6, §7). | Manter; justificado no Constitution Check. |
-| A4 | Inconsistency | LOW | tasks.md T001 | `KRT.Application/Class1.cs` já não existe. | T001 vira verificação; sem efeito. |
+| A4 | Inconsistency | LOW | tasks.md T001 | `Application/Class1.cs` já não existe. | T001 vira verificação; sem efeito. |
 | A5 | Coverage | LOW | docs/plan.md "UpdateAccount e DeleteAccount com ID inexistente" | Coberto em US3.6 e US4.2. | Nenhuma. |
 
 Nenhum problema CRITICAL ou HIGH.

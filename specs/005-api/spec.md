@@ -8,7 +8,7 @@
 
 ## Escopo
 
-Dentro: `AccountsController` com `POST`, `GET`, `PATCH` e `DELETE /accounts`; registro dos casos de uso; um `ICacheService` nulo provisório; mapeamento das exceções para `ProblemDetails` num único ponto (400, 404, 409, 500, 503); Swagger; `KRT.Api.http` com os novos endpoints; testes unitários do mapeamento e testes de integração dos endpoints.
+Dentro: `AccountsController` com `POST`, `GET`, `PATCH` e `DELETE /accounts`; registro dos casos de uso; um `ICacheService` nulo provisório; mapeamento das exceções para `ProblemDetails` num único ponto (400, 404, 409, 500, 503); Swagger; `Api.http` com os novos endpoints; testes unitários do mapeamento e testes de integração dos endpoints.
 
 Fora: Redis (etapa 6), RabbitMQ, `OutboxWorker` e implementação de `IEventPublisher` (etapa 7), `docker-compose.yml` e `Dockerfile` (etapa 8).
 
@@ -37,7 +37,7 @@ Fora: Redis (etapa 6), RabbitMQ, `OutboxWorker` e implementação de `IEventPubl
 ### User Story 3 - Documentação e teste manual (Priority: P2)
 
 1. **Given** a Api em Development, **When** abre `/swagger`, **Then** os 4 endpoints aparecem com corpos e códigos de resposta.
-2. **Given** `KRT.Api.http`, **Then** tem uma requisição para cada endpoint com dados fictícios, e nenhuma para `/weatherforecast/`.
+2. **Given** `Api.http`, **Then** tem uma requisição para cada endpoint com dados fictícios, e nenhuma para `/weatherforecast/`.
 
 ### Edge Cases
 
@@ -56,7 +56,7 @@ Fora: Redis (etapa 6), RabbitMQ, `OutboxWorker` e implementação de `IEventPubl
 - **FR-009**: A tabela "Endpoints" do `docs/plan.md` MUST listar 409 (alteração concorrente) em PATCH e DELETE.
 - **FR-006**: `ICacheService` MUST ser registrado com uma implementação nula até a etapa 6; `IEventPublisher` não é registrado.
 - **FR-007**: Swagger MUST documentar os 4 endpoints com tipos de resposta.
-- **FR-008**: `KRT.Api.http` MUST cobrir os 4 endpoints.
+- **FR-008**: `Api.http` MUST cobrir os 4 endpoints.
 
 ## Success Criteria *(mandatory)*
 
@@ -75,5 +75,5 @@ Fora: Redis (etapa 6), RabbitMQ, `OutboxWorker` e implementação de `IEventPubl
 
 - Q: Como a Api sobe sem `ICacheService` até a etapa 6? → A: `NullCacheService` na Infrastructure: `Get` não acha nada e `Set`/`Remove` não fazem nada; a etapa 6 troca pelo Redis.
 - Q: E o `IEventPublisher`? → A: Não registrar nesta etapa; os eventos ficam pendentes no Outbox até o worker da etapa 7.
-- Q: Como testar? → A: Unitário no KRT.Tests para o mapeamento das exceções e integração no KRT.IntegrationTests (`WebApplicationFactory` + Testcontainers) para os 4 endpoints e o 503.
+- Q: Como testar? → A: Unitário no Tests para o mapeamento das exceções e integração no IntegrationTests (`WebApplicationFactory` + Testcontainers) para os 4 endpoints e o 503.
 - Q: (analysis A2) Como a Api reconhece banco fora do ar sem depender da Infrastructure? → A: Exceção na Application: o repositório lança `DatabaseUnavailableException` (Application), e o handler da Api só conhece exceções da Application e do Domain.

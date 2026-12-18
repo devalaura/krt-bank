@@ -17,12 +17,12 @@ Na AWS, o equivalente seria RDS, ElastiCache e SNS com uma fila SQS por área.
 
 ```text
 KRT.sln
-├── KRT.Domain          Account, Cpf, FullName, AccountStatus, eventos, IAccountRepository
-├── KRT.Application     casos de uso, DTOs, ICacheService, IEventPublisher
-├── KRT.Infrastructure  EF Core, Redis, RabbitMQ, OutboxWorker
-├── KRT.Api             controllers, Swagger, tratamento de erros
-├── KRT.Tests           testes unitários
-└── KRT.IntegrationTests testes com PostgreSQL real (Testcontainers, exige Docker)
+├── Domain          Account, Cpf, FullName, AccountStatus, eventos, IAccountRepository
+├── Application     casos de uso, DTOs, ICacheService, IEventPublisher
+├── Infrastructure  EF Core, Redis, RabbitMQ, OutboxWorker
+├── Api             controllers, Swagger, tratamento de erros
+├── Tests           testes unitários
+└── IntegrationTests testes com PostgreSQL real (Testcontainers, exige Docker)
 ```
 
 Dependências: Application → Domain. Infrastructure → Application e Domain. Api → Application e Infrastructure (esta última só para registrar as dependências).

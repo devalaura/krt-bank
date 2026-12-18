@@ -8,7 +8,7 @@
 
 ## Escopo
 
-Dentro: `Account`, os value objects `Cpf` e `FullName`, `AccountStatus`, os eventos de domínio (`AccountCreated`, `AccountUpdated`, `AccountDeleted`) e `IAccountRepository` no KRT.Domain, além dos testes unitários do Domain no KRT.Tests.
+Dentro: `Account`, os value objects `Cpf` e `FullName`, `AccountStatus`, os eventos de domínio (`AccountCreated`, `AccountUpdated`, `AccountDeleted`) e `IAccountRepository` no Domain, além dos testes unitários do Domain no Tests.
 
 Fora: casos de uso, DTOs, EF Core, Redis, RabbitMQ, Outbox, controllers.
 
@@ -72,7 +72,7 @@ O sistema só aceita um CPF válido. Sem isso não existe conta.
 - **FR-009**: A exclusão MUST ser lógica: preenche `DeletedAt` e muda o status para `Inactive`.
 - **FR-010**: Os eventos MUST ter `EventId`, `AccountId`, `Status` (após a operação) e `OccurredAt`, e MUST NOT ter nome nem CPF.
 - **FR-011**: `IAccountRepository` MUST ser declarada no Domain, sem dependência de EF ou outra biblioteca.
-- **FR-012**: KRT.Domain MUST NOT referenciar outros projetos nem pacotes NuGet.
+- **FR-012**: Domain MUST NOT referenciar outros projetos nem pacotes NuGet.
 - **FR-013**: Todo nome de código, mensagem de erro e teste MUST estar em inglês.
 - **FR-014**: Dado inválido e operação em conta excluída MUST lançar `DomainException`.
 - **FR-015**: Datas MUST vir por parâmetro `DateTimeOffset now`; os eventos ficam em `Account.DomainEvents` até `ClearDomainEvents()`.
@@ -88,7 +88,7 @@ O sistema só aceita um CPF válido. Sem isso não existe conta.
 ## Success Criteria *(mandatory)*
 
 - **SC-001**: Todos os cenários acima cobertos por testes unitários, e `dotnet test` passa.
-- **SC-002**: KRT.Domain.csproj sem `PackageReference` nem `ProjectReference`.
+- **SC-002**: Domain.csproj sem `PackageReference` nem `ProjectReference`.
 - **SC-003**: Nenhum teste acessa banco, cache, mensageria ou rede.
 - **SC-004**: Os templates `Class1.cs` e `UnitTest1.cs` foram removidos.
 

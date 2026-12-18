@@ -8,7 +8,7 @@
 
 ## Escopo
 
-Dentro: os casos de uso `CreateAccount`, `GetAccount`, `UpdateAccount` e `DeleteAccount` na KRT.Application, os DTOs, as interfaces `ICacheService` e `IEventPublisher`, as exceções da Application e os testes unitários com NSubstitute no KRT.Tests.
+Dentro: os casos de uso `CreateAccount`, `GetAccount`, `UpdateAccount` e `DeleteAccount` na Application, os DTOs, as interfaces `ICacheService` e `IEventPublisher`, as exceções da Application e os testes unitários com NSubstitute no Tests.
 
 Fora: EF Core, Redis, RabbitMQ, Outbox/worker, controllers, mapeamento HTTP (feito na etapa 5).
 
@@ -57,7 +57,7 @@ Fora: EF Core, Redis, RabbitMQ, Outbox/worker, controllers, mapeamento HTTP (fei
 
 ### Functional Requirements
 
-- **FR-001**: A Application MUST depender só do KRT.Domain (e de abstrações do .NET necessárias para log).
+- **FR-001**: A Application MUST depender só do Domain (e de abstrações do .NET necessárias para log).
 - **FR-002**: Cada caso de uso MUST ser uma classe com uma única responsabilidade e um método `ExecuteAsync`.
 - **FR-003**: Conta e evento MUST ser gravados juntos pelo repositório: o caso de uso chama `AddAsync`/`UpdateAsync` uma vez, e a Infrastructure grava `Account.DomainEvents` na mesma transação.
 - **FR-004**: Recusa por dado inválido MUST lançar `DomainException` (Domain) ou `ValidationException` (Application); conta não encontrada, `AccountNotFoundException`; CPF duplicado, `DuplicateCpfException`.
@@ -78,7 +78,7 @@ Fora: EF Core, Redis, RabbitMQ, Outbox/worker, controllers, mapeamento HTTP (fei
 ## Success Criteria *(mandatory)*
 
 - **SC-001**: Todos os cenários cobertos por testes; `dotnet test` verde.
-- **SC-002**: KRT.Application referencia só KRT.Domain e `Microsoft.Extensions.Logging.Abstractions`.
+- **SC-002**: Application referencia só Domain e `Microsoft.Extensions.Logging.Abstractions`.
 - **SC-003**: Nenhum teste acessa I/O.
 
 ## Assumptions

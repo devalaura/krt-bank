@@ -59,7 +59,7 @@ services:
     restart: unless-stopped
     build:
       context: .
-      dockerfile: KRT.Api/Dockerfile
+      dockerfile: Api/Dockerfile
     environment:
       # Development applies the migration on startup and serves Swagger.
       ASPNETCORE_ENVIRONMENT: Development
