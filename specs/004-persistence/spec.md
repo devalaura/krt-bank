@@ -8,7 +8,7 @@
 
 ## Escopo
 
-Dentro: na KRT.Infrastructure, o `DbContext`, os mapeamentos de `Account` e `OutboxMessage`, o `AccountRepository` (conta e Outbox na mesma transação), o filtro global de exclusão lógica, o índice único de CPF só para contas não excluídas (violação → `DuplicateCpfException`), a migration inicial, o registro na injeção de dependência, a connection string e a aplicação da migration ao subir a Api em Development. Testes unitários do modelo e testes de integração com Testcontainers.
+Dentro: na Infrastructure, o `DbContext`, os mapeamentos de `Account` e `OutboxMessage`, o `AccountRepository` (conta e Outbox na mesma transação), o filtro global de exclusão lógica, o índice único de CPF só para contas não excluídas (violação → `DuplicateCpfException`), a migration inicial, o registro na injeção de dependência, a connection string e a aplicação da migration ao subir a Api em Development. Testes unitários do modelo e testes de integração com Testcontainers.
 
 Fora: Redis, RabbitMQ, `OutboxWorker`, controllers, tratamento de erros HTTP (incl. 503), `docker-compose.yml`.
 
@@ -64,7 +64,7 @@ Fora: Redis, RabbitMQ, `OutboxWorker`, controllers, tratamento de erros HTTP (in
 
 ## Success Criteria *(mandatory)*
 
-- **SC-001**: `dotnet test KRT.Tests` verde sem Docker.
+- **SC-001**: `dotnet test Tests` verde sem Docker.
 - **SC-002**: `dotnet test` da solução verde com Docker rodando.
 - **SC-003**: Migration inicial gerada e aplicada num PostgreSQL de container.
 - **SC-004**: `git grep -i password` não encontra senha real.

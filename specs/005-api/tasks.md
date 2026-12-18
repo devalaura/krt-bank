@@ -6,36 +6,36 @@
 
 ## Phase 1: Setup
 
-- [x] T001 Adicionar `Microsoft.AspNetCore.Mvc.Testing` 8.x e `ProjectReference` ao KRT.Api no `KRT.IntegrationTests.csproj`
-- [x] T002 Adicionar `ProjectReference` ao KRT.Api no `KRT.Tests.csproj`
-- [x] T003 Adicionar `public partial class Program;` ao `KRT.Api/Program.cs`
+- [x] T001 Adicionar `Microsoft.AspNetCore.Mvc.Testing` 8.x e `ProjectReference` ao Api no `IntegrationTests.csproj`
+- [x] T002 Adicionar `ProjectReference` ao Api no `Tests.csproj`
+- [x] T003 Adicionar `public partial class Program;` ao `Api/Program.cs`
 
 ## Phase 2: Foundational
 
-- [x] T004 [P] Criar `KRT.Infrastructure/Caching/NullCacheService.cs` e registrá-lo em `AddInfrastructure` (FR-006)
-- [x] T005 [P] Criar `KRT.Application/Exceptions/DatabaseUnavailableException.cs` (FR-005)
-- [x] T005a Escrever `KRT.Tests/Infrastructure/DatabaseFailureTests.cs` e implementar `KRT.Infrastructure/Persistence/DatabaseFailure.cs` (`internal`) (FR-005)
+- [x] T004 [P] Criar `Infrastructure/Caching/NullCacheService.cs` e registrá-lo em `AddInfrastructure` (FR-006)
+- [x] T005 [P] Criar `Application/Exceptions/DatabaseUnavailableException.cs` (FR-005)
+- [x] T005a Escrever `Tests/Infrastructure/DatabaseFailureTests.cs` e implementar `Infrastructure/Persistence/DatabaseFailure.cs` (`internal`) (FR-005)
 - [x] T005b Fazer o `AccountRepository` traduzir falha de conexão em `DatabaseUnavailableException` nos quatro métodos (FR-005) — depende de T005 e T005a
 
 ## Phase 3: US2 - Erros padronizados (P1)
 
-- [x] T006 [US2] Escrever `KRT.Tests/Api/ApiExceptionHandlerTests.cs` (devem falhar)
-- [x] T007 [US2] Implementar `KRT.Api/ErrorHandling/ApiExceptionHandler.cs` (FR-003, FR-004)
-- [x] T008 [US2] `Program.cs`: `AddProblemDetails`, `AddExceptionHandler`, `UseExceptionHandler`, `UseStatusCodePages`; `dotnet test KRT.Tests` verde
+- [x] T006 [US2] Escrever `Tests/Api/ApiExceptionHandlerTests.cs` (devem falhar)
+- [x] T007 [US2] Implementar `Api/ErrorHandling/ApiExceptionHandler.cs` (FR-003, FR-004)
+- [x] T008 [US2] `Program.cs`: `AddProblemDetails`, `AddExceptionHandler`, `UseExceptionHandler`, `UseStatusCodePages`; `dotnet test Tests` verde
 
 ## Phase 4: US1 - CRUD pela API (P1)
 
 - [x] T009 [US1] Registrar `CreateAccount`, `GetAccount`, `UpdateAccount`, `DeleteAccount` como scoped no `Program.cs`
-- [x] T010 [US1] Criar `KRT.IntegrationTests/Api/KrtApiFactory.cs` (ambiente `Testing`, connection string do container)
-- [x] T011 [US1] Escrever `KRT.IntegrationTests/Api/AccountsEndpointsTests.cs` (sucesso, 400, 404, 409) — devem falhar
-- [x] T012 [US1] Implementar `KRT.Api/Controllers/AccountsController.cs` com `[ProducesResponseType]` (FR-001, FR-002, FR-007)
-- [x] T013 [US2] Escrever `KRT.IntegrationTests/Api/DatabaseUnavailableTests.cs` (503)
-- [x] T014 `dotnet test KRT.IntegrationTests` verde (SC-002)
+- [x] T010 [US1] Criar `IntegrationTests/Api/KrtApiFactory.cs` (ambiente `Testing`, connection string do container)
+- [x] T011 [US1] Escrever `IntegrationTests/Api/AccountsEndpointsTests.cs` (sucesso, 400, 404, 409) — devem falhar
+- [x] T012 [US1] Implementar `Api/Controllers/AccountsController.cs` com `[ProducesResponseType]` (FR-001, FR-002, FR-007)
+- [x] T013 [US2] Escrever `IntegrationTests/Api/DatabaseUnavailableTests.cs` (503)
+- [x] T014 `dotnet test IntegrationTests` verde (SC-002)
 
 ## Phase 5: US3 - Documentação (P2)
 
 - [x] T015 [P] [US3] Configurar `SwaggerDoc` (título e versão) e conferir `/swagger` com os 4 endpoints
-- [x] T016 [P] [US3] Reescrever `KRT.Api/KRT.Api.http` sem `/weatherforecast/`, com os 4 endpoints e dados fictícios (FR-008)
+- [x] T016 [P] [US3] Reescrever `Api/Api.http` sem `/weatherforecast/`, com os 4 endpoints e dados fictícios (FR-008)
 
 ## Phase 6: Polish
 

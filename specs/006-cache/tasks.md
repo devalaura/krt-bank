@@ -6,15 +6,15 @@
 
 ## Phase 1: Setup
 
-- [x] T001 Adicionar `StackExchange.Redis` 2.x ao `KRT.Infrastructure.csproj`
-- [x] T002 Adicionar `Testcontainers.Redis` (mesma versão do `Testcontainers.PostgreSql`) ao `KRT.IntegrationTests.csproj`
-- [x] T003 Acrescentar `"Cache": "localhost:6379"` em `ConnectionStrings` no `KRT.Api/appsettings.json` (FR-003)
+- [x] T001 Adicionar `StackExchange.Redis` 2.x ao `Infrastructure.csproj`
+- [x] T002 Adicionar `Testcontainers.Redis` (mesma versão do `Testcontainers.PostgreSql`) ao `IntegrationTests.csproj`
+- [x] T003 Acrescentar `"Cache": "localhost:6379"` em `ConnectionStrings` no `Api/appsettings.json` (FR-003)
 
 ## Phase 2: US1 - RedisCacheService (P1)
 
-- [x] T004 [US1] Escrever `KRT.Tests/Infrastructure/RedisCacheServiceTests.cs` (devem falhar) (FR-007)
-- [x] T005 [US1] Implementar `KRT.Infrastructure/Caching/RedisCacheService.cs` (FR-001, FR-002); `dotnet test KRT.Tests` verde
-- [x] T006 [US1] Criar `KRT.IntegrationTests/RedisFixture.cs` e `KRT.IntegrationTests/RedisCacheServiceTests.cs`
+- [x] T004 [US1] Escrever `Tests/Infrastructure/RedisCacheServiceTests.cs` (devem falhar) (FR-007)
+- [x] T005 [US1] Implementar `Infrastructure/Caching/RedisCacheService.cs` (FR-001, FR-002); `dotnet test Tests` verde
+- [x] T006 [US1] Criar `IntegrationTests/RedisFixture.cs` e `IntegrationTests/RedisCacheServiceTests.cs`
 
 ## Phase 3: US2 - Registro e Redis fora do ar (P1)
 
@@ -24,16 +24,16 @@
 
 ## Phase 4: Integração da Api (US1, US2)
 
-- [x] T010 [US1] `KRT.IntegrationTests/Api/AccountsCacheTests.cs`: GET grava com TTL; 2º GET vem do cache (alteração por SQL); PATCH/DELETE sobrescrevem
+- [x] T010 [US1] `IntegrationTests/Api/AccountsCacheTests.cs`: GET grava com TTL; 2º GET vem do cache (alteração por SQL); PATCH/DELETE sobrescrevem
 - [x] T011 [US2] No mesmo arquivo: Redis em porta fechada → POST/GET/PATCH/DELETE funcionam e há aviso no log (FR-006)
-- [x] T012 `dotnet test KRT.IntegrationTests` verde (SC-002)
+- [x] T012 `dotnet test IntegrationTests` verde (SC-002)
 
 ## Phase 5: Polish
 
 - [x] T013 Conferir que chaves e valores no Redis não têm CPF completo (`redis-cli` ou teste)
 - [x] T014 Subir a Api em dev com `redis:7-alpine` e conferir o 2º GET sem consulta ao banco (SC-003)
 - [x] T015 Atualizar a seção "Cache" do `docs/plan.md`: alteração e exclusão **sobrescrevem** a chave (não removem), e sem `ConnectionStrings:Cache` a Api usa o cache nulo; não tocar na linha da etapa 8
-- [x] T016 `dotnet test KRT.Tests` (sem Docker) e `dotnet test` da solução (com Docker) verdes (SC-001)
+- [x] T016 `dotnet test Tests` (sem Docker) e `dotnet test` da solução (com Docker) verdes (SC-001)
 - [x] T017 Marcar só a etapa 6 como concluída em `docs/plan.md`
 
 ## Dependências

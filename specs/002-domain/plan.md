@@ -5,12 +5,12 @@
 
 ## Summary
 
-Criar no KRT.Domain a entidade `Account`, os value objects `Cpf` e `FullName`, o enum `AccountStatus`, os eventos de domínio, a `DomainException` e a interface `IAccountRepository`, sem nenhuma dependência externa. Cobrir as regras com testes unitários xUnit no KRT.Tests.
+Criar no Domain a entidade `Account`, os value objects `Cpf` e `FullName`, o enum `AccountStatus`, os eventos de domínio, a `DomainException` e a interface `IAccountRepository`, sem nenhuma dependência externa. Cobrir as regras com testes unitários xUnit no Tests.
 
 ## Technical Context
 
 **Language/Version**: C# 12 / .NET 8 (`global.json`)
-**Primary Dependencies**: nenhuma no Domain; xUnit no KRT.Tests (já referenciado)
+**Primary Dependencies**: nenhuma no Domain; xUnit no Tests (já referenciado)
 **Storage**: N/A nesta etapa (só a interface do repositório)
 **Testing**: xUnit, `dotnet test`
 **Target Platform**: biblioteca de classes
@@ -34,7 +34,7 @@ Criar no KRT.Domain a entidade `Account`, os value objects `Cpf` e `FullName`, o
 ### Estrutura
 
 ```text
-KRT.Domain/
+Domain/
 ├── Accounts/
 │   ├── Account.cs
 │   ├── AccountStatus.cs
@@ -49,14 +49,14 @@ KRT.Domain/
 └── Exceptions/
     └── DomainException.cs
 
-KRT.Tests/
+Tests/
 └── Domain/
     ├── CpfTests.cs
     ├── FullNameTests.cs
     └── AccountTests.cs
 ```
 
-Remover `KRT.Domain/Class1.cs` e `KRT.Tests/UnitTest1.cs`.
+Remover `Domain/Class1.cs` e `Tests/UnitTest1.cs`.
 
 ### Tipos
 
@@ -99,7 +99,7 @@ Remover `KRT.Domain/Class1.cs` e `KRT.Tests/UnitTest1.cs`.
 | `Delete` também preenche `UpdatedAt` | Plano: a conta mudou de estado |
 | `Cpf.ToString()` devolve a forma mascarada | Constituição §5 |
 
-## Testes (KRT.Tests/Domain)
+## Testes (Tests/Domain)
 
 CPFs de exemplo gerados por algoritmo (ex.: `529.982.247-25`), sem ligação com pessoas.
 

@@ -5,5 +5,5 @@
 .env
 docs
 specs
-KRT.Tests
-KRT.IntegrationTests
+Tests
+IntegrationTests

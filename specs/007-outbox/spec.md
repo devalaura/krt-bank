@@ -63,8 +63,8 @@ Fora: `docker-compose.yml` e `Dockerfile` (etapa 8), README (etapa 9), os consum
 
 ## Success Criteria *(mandatory)*
 
-- **SC-001**: `dotnet test KRT.Tests` verde sem Docker.
-- **SC-002**: `dotnet test KRT.IntegrationTests` verde com Docker, incluindo RabbitMQ fora do ar, falha repetida e dois workers.
+- **SC-001**: `dotnet test Tests` verde sem Docker.
+- **SC-002**: `dotnet test IntegrationTests` verde com Docker, incluindo RabbitMQ fora do ar, falha repetida e dois workers.
 - **SC-003**: Em dev, após um `POST /accounts`, a mensagem aparece no painel do RabbitMQ numa fila ligada a `krt.accounts` em até ~5 s.
 
 ## Assumptions

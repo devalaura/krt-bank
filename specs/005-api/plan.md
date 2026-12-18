@@ -4,13 +4,13 @@
 
 ## Summary
 
-Expor os quatro casos de uso por um `AccountsController` MVC, traduzir todas as exceções para `ProblemDetails` num único `IExceptionHandler`, registrar as dependências (com um `NullCacheService` provisório), documentar no Swagger e trocar o `KRT.Api.http` do template. Testar o mapeamento com testes unitários e os endpoints com `WebApplicationFactory` sobre o PostgreSQL do Testcontainers.
+Expor os quatro casos de uso por um `AccountsController` MVC, traduzir todas as exceções para `ProblemDetails` num único `IExceptionHandler`, registrar as dependências (com um `NullCacheService` provisório), documentar no Swagger e trocar o `Api.http` do template. Testar o mapeamento com testes unitários e os endpoints com `WebApplicationFactory` sobre o PostgreSQL do Testcontainers.
 
 ## Technical Context
 
 **Language/Version**: C# 12 / ASP.NET Core 8
-**Primary Dependencies**: Swashbuckle (já presente); `Microsoft.AspNetCore.Mvc.Testing` 8.x no KRT.IntegrationTests
-**Testing**: KRT.Tests (unitário, sem Docker); KRT.IntegrationTests (Docker)
+**Primary Dependencies**: Swashbuckle (já presente); `Microsoft.AspNetCore.Mvc.Testing` 8.x no IntegrationTests
+**Testing**: Tests (unitário, sem Docker); IntegrationTests (Docker)
 **Constraints**: controllers sem regra; Api não trata tipos do Npgsql; nenhum detalhe interno nas respostas
 
 ## Constitution Check
@@ -29,23 +29,23 @@ Expor os quatro casos de uso por um `AccountsController` MVC, traduzir todas as 
 ### Estrutura
 
 ```text
-KRT.Api/
+Api/
 ├── Controllers/AccountsController.cs
 ├── ErrorHandling/ApiExceptionHandler.cs
 ├── Program.cs
-└── KRT.Api.http
+└── Api.http
 
-KRT.Application/Exceptions/DatabaseUnavailableException.cs
+Application/Exceptions/DatabaseUnavailableException.cs
 
-KRT.Infrastructure/
+Infrastructure/
 ├── Caching/NullCacheService.cs
 ├── Persistence/DatabaseFailure.cs        (internal: reconhece falha de conexão do Npgsql)
 ├── Persistence/AccountRepository.cs      (traduz para DatabaseUnavailableException)
 └── DependencyInjection.cs                (+ NullCacheService)
 
-KRT.Tests/Api/ApiExceptionHandlerTests.cs
-KRT.Tests/Infrastructure/DatabaseFailureTests.cs
-KRT.IntegrationTests/Api/
+Tests/Api/ApiExceptionHandlerTests.cs
+Tests/Infrastructure/DatabaseFailureTests.cs
+IntegrationTests/Api/
 ├── KrtApiFactory.cs
 ├── AccountsEndpointsTests.cs
 └── DatabaseUnavailableTests.cs
@@ -101,7 +101,7 @@ app.UseStatusCodePages();   // 404 de rota/GUID inválido também em ProblemDeta
 ### Banco indisponível (Application + Infrastructure)
 
 - **`DatabaseUnavailableException`** (Application/Exceptions): construtor `(Exception innerException)`, mensagem fixa `"The database is unavailable."`. O handler não expõe essa mensagem; usa o texto genérico do 503.
-- **`DatabaseFailure.IsUnavailable(Exception ex)`** (Infrastructure, `internal static`, visível ao KRT.Tests): percorre `InnerException`; verdadeiro para `NpgsqlException` que **não** é `PostgresException` (falha de conexão, socket, timeout), ou `TimeoutException`/`SocketException` dentro dela. `PostgresException` (resposta do servidor) só é indisponibilidade nas classes `08` (conexão), `53` (recursos, como excesso de conexões) e `57P` (banco desligando ou subindo); as demais continuam 500. `OperationCanceledException` nunca é indisponibilidade.
+- **`DatabaseFailure.IsUnavailable(Exception ex)`** (Infrastructure, `internal static`, visível ao Tests): percorre `InnerException`; verdadeiro para `NpgsqlException` que **não** é `PostgresException` (falha de conexão, socket, timeout), ou `TimeoutException`/`SocketException` dentro dela. `PostgresException` (resposta do servidor) só é indisponibilidade nas classes `08` (conexão), `53` (recursos, como excesso de conexões) e `57P` (banco desligando ou subindo); as demais continuam 500. `OperationCanceledException` nunca é indisponibilidade.
 - **`AccountRepository`**: os quatro métodos (`GetByIdAsync`, `ExistsByCpfAsync`, `AddAsync`, `UpdateAsync`) passam por um helper `ExecuteAsync(Func<Task<T>>)` com `catch (Exception ex) when (DatabaseFailure.IsUnavailable(ex)) → throw new DatabaseUnavailableException(ex)`. A tradução existente para `DuplicateCpfException`/`ConcurrencyConflictException` continua antes, no `SaveWithEventsAsync`.
 - O `MigrateAsync` da subida em Development não passa pelo repositório: com o banco fora, a Api não sobe (comportamento esperado em dev).
 
@@ -109,7 +109,7 @@ app.UseStatusCodePages();   // 404 de rota/GUID inválido também em ProblemDeta
 
 Mantido só em Development (único ambiente). `SwaggerDoc("v1", new() { Title = "KRT Accounts API", Version = "v1" })`. Sem XML comments (mais simples; `ProducesResponseType` já documenta os códigos).
 
-### KRT.Api.http
+### Api.http
 
 Remove `/weatherforecast/`. Variáveis `@baseUrl` e `@accountId`; requisições: POST (CPF de exemplo `529.982.247-25`, nome fictício), GET, PATCH nome, PATCH status `inactive`, PATCH sem campos (400), DELETE, GET após DELETE (404).
 
@@ -129,11 +129,11 @@ Remove `/weatherforecast/`. Variáveis `@baseUrl` e `@accountId`; requisições:
 
 ## Testes
 
-**Unitários (KRT.Tests/Api, adicionar ref ao KRT.Api)** — `ApiExceptionHandler` com `DefaultHttpContext`, `IProblemDetailsService` real (via `ServiceCollection().AddProblemDetails()`) e `ILogger` substituto: um teste por linha da tabela; 500 e 503 sem a mensagem original no corpo.
+**Unitários (Tests/Api, adicionar ref ao Api)** — `ApiExceptionHandler` com `DefaultHttpContext`, `IProblemDetailsService` real (via `ServiceCollection().AddProblemDetails()`) e `ILogger` substituto: um teste por linha da tabela; 500 e 503 sem a mensagem original no corpo.
 
-**Unitários (KRT.Tests/Infrastructure/DatabaseFailureTests)** — `IsUnavailable` verdadeiro para `NpgsqlException`, para ela encadeada e para `PostgresException` das classes 08, 53 e 57P; falso para as demais `PostgresException`, cancelamento e exceções comuns.
+**Unitários (Tests/Infrastructure/DatabaseFailureTests)** — `IsUnavailable` verdadeiro para `NpgsqlException`, para ela encadeada e para `PostgresException` das classes 08, 53 e 57P; falso para as demais `PostgresException`, cancelamento e exceções comuns.
 
-**Integração (KRT.IntegrationTests/Api)** — `KrtApiFactory : WebApplicationFactory<Program>`, ambiente `Testing`, `ConnectionStrings:Accounts` do container (`PostgresFixture` existente):
+**Integração (IntegrationTests/Api)** — `KrtApiFactory : WebApplicationFactory<Program>`, ambiente `Testing`, `ConnectionStrings:Accounts` do container (`PostgresFixture` existente):
 - POST 201 com `Location` e CPF mascarado; GET 200; PATCH nome; PATCH status `inactive`; PATCH sem mudança mantém `updatedAt`; DELETE 204 e GET 404.
 - 400: nome sem sobrenome, CPF inválido, status inválido, PATCH vazio, JSON malformado. 404: ID inexistente em GET/PATCH/DELETE e ID não-GUID. 409: CPF duplicado.
 - `DatabaseUnavailableTests`: factory com connection string para uma porta fechada (`Host=localhost;Port=1;…`) → GET retorna 503 com texto genérico.

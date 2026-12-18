@@ -9,9 +9,9 @@ Um `OutboxWorker` (`BackgroundService` hospedado na Api) lê em lotes os eventos
 ## Technical Context
 
 **Language/Version**: C# 12 / .NET 8
-**Primary Dependencies**: `RabbitMQ.Client` 7.x (API assíncrona, publisher confirms integrados) na Infrastructure; `Testcontainers.RabbitMq` no KRT.IntegrationTests
+**Primary Dependencies**: `RabbitMQ.Client` 7.x (API assíncrona, publisher confirms integrados) na Infrastructure; `Testcontainers.RabbitMq` no IntegrationTests
 **Storage**: PostgreSQL (tabela `OutboxMessages` ganha colunas)
-**Testing**: KRT.Tests (sem I/O); KRT.IntegrationTests (Docker)
+**Testing**: Tests (sem I/O); IntegrationTests (Docker)
 **Constraints**: evento sem nome/CPF; Api funciona sem RabbitMQ; sem senha no Git
 
 ## Constitution Check
@@ -30,12 +30,12 @@ Um `OutboxWorker` (`BackgroundService` hospedado na Api) lê em lotes os eventos
 ### Estrutura
 
 ```text
-KRT.Application/
+Application/
 ├── Abstractions/IEventPublisher.cs        (assinatura muda: recebe EventMessage)
 ├── Abstractions/EventMessage.cs           (novo)
 └── Accounts/AccountCacheKey.cs            (novo, público: account:v1:{id})
 
-KRT.Infrastructure/
+Infrastructure/
 ├── Messaging/
 │   ├── MessagingOptions.cs / OutboxOptions.cs
 │   ├── RabbitMqConnection.cs              (singleton, conexão preguiçosa e recuperável)
@@ -126,13 +126,13 @@ Laço até o cancelamento: cria escopo, chama o processor; se publicou algo, rep
 
 ## Testes
 
-**Unitários (KRT.Tests)**
+**Unitários (Tests)**
 - `OutboxMessageTests`: `RecordFailure` soma tentativas, trunca `LastError` em 500, grava `FailedAt` só na 3ª.
 - `RoutingKeyTests`: três tipos → `account.created`/`account.updated`/`account.deleted`.
 - `OutboxMessageFactoryTests` (existente): + `AccountId`.
 - `AccountCacheKeyTests`: formato `account:v1:{id}` igual ao `AccountCache.Key`.
 
-**Integração (KRT.IntegrationTests)**
+**Integração (IntegrationTests)**
 - `RabbitMqFixture` (Testcontainers.RabbitMq) e fila de teste ligada a `krt.accounts` com `account.#`.
 - `RabbitMqEventPublisherTests`: mensagem chega com routing key, `MessageId`, corpo e persistência; broker em porta fechada → `MessagingUnavailableException`.
 - `OutboxProcessorTests` (PostgreSQL + Redis + RabbitMQ):

@@ -8,7 +8,7 @@
 
 ## Escopo
 
-Dentro: `RedisCacheService : ICacheService` na KRT.Infrastructure, configuração e registro (com o `NullCacheService` como alternativa quando não há configuração), comportamento com Redis fora do ar, testes unitários e de integração.
+Dentro: `RedisCacheService : ICacheService` na Infrastructure, configuração e registro (com o `NullCacheService` como alternativa quando não há configuração), comportamento com Redis fora do ar, testes unitários e de integração.
 
 Fora: RabbitMQ, `OutboxWorker` (incluindo a segunda remoção da chave), `docker-compose.yml`. A lógica de cache dos casos de uso (chave, validade, `SetIfAbsent`, sobrescrita após alteração) já existe desde a etapa 3 e não muda.
 
@@ -47,8 +47,8 @@ Fora: RabbitMQ, `OutboxWorker` (incluindo a segunda remoção da chave), `docker
 
 ## Success Criteria *(mandatory)*
 
-- **SC-001**: `dotnet test KRT.Tests` verde sem Docker.
-- **SC-002**: `dotnet test KRT.IntegrationTests` verde com Docker, incluindo o cenário com Redis fora do ar.
+- **SC-001**: `dotnet test Tests` verde sem Docker.
+- **SC-002**: `dotnet test IntegrationTests` verde com Docker, incluindo o cenário com Redis fora do ar.
 - **SC-003**: Em dev, com `docker run -d -p 6379:6379 redis:7-alpine`, o segundo `GET` da mesma conta não consulta o banco.
 
 ## Assumptions

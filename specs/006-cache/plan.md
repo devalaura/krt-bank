@@ -4,13 +4,13 @@
 
 ## Summary
 
-Implementar `ICacheService` com StackExchange.Redis na KRT.Infrastructure e registrá-lo no lugar do `NullCacheService` quando `ConnectionStrings:Cache` existir. A lógica de cache dos casos de uso não muda. Testar a tradução de TTL e a serialização com testes unitários (Redis substituído) e o comportamento real com Testcontainers.Redis, inclusive com o Redis fora do ar.
+Implementar `ICacheService` com StackExchange.Redis na Infrastructure e registrá-lo no lugar do `NullCacheService` quando `ConnectionStrings:Cache` existir. A lógica de cache dos casos de uso não muda. Testar a tradução de TTL e a serialização com testes unitários (Redis substituído) e o comportamento real com Testcontainers.Redis, inclusive com o Redis fora do ar.
 
 ## Technical Context
 
 **Language/Version**: C# 12 / .NET 8
 **Primary Dependencies**: `StackExchange.Redis` 2.x (Infrastructure); `Testcontainers.Redis` (IntegrationTests)
-**Testing**: KRT.Tests (NSubstitute, sem Redis); KRT.IntegrationTests (Docker)
+**Testing**: Tests (NSubstitute, sem Redis); IntegrationTests (Docker)
 **Constraints**: CPF completo fora do cache; Api funciona sem Redis; Application não muda
 
 ## Constitution Check
@@ -28,18 +28,18 @@ Implementar `ICacheService` com StackExchange.Redis na KRT.Infrastructure e regi
 ### Estrutura
 
 ```text
-KRT.Infrastructure/
+Infrastructure/
 ├── Caching/
 │   ├── NullCacheService.cs        (mantido como alternativa)
 │   └── RedisCacheService.cs
 └── DependencyInjection.cs         (escolhe Redis ou Null)
 
-KRT.Api/
+Api/
 ├── appsettings.json               (+ ConnectionStrings:Cache)
 └── Program.cs                     (aviso se cache nulo)
 
-KRT.Tests/Infrastructure/RedisCacheServiceTests.cs
-KRT.IntegrationTests/
+Tests/Infrastructure/RedisCacheServiceTests.cs
+IntegrationTests/
 ├── RedisFixture.cs
 ├── RedisCacheServiceTests.cs
 └── Api/AccountsCacheTests.cs
@@ -98,7 +98,7 @@ else
 
 ## Testes
 
-**Unitários (KRT.Tests/Infrastructure/RedisCacheServiceTests)** — `IDatabase` substituído:
+**Unitários (Tests/Infrastructure/RedisCacheServiceTests)** — `IDatabase` substituído:
 - `SetAsync` grava JSON com TTL = `expiresAt - now`; não grava se vencido.
 - `SetIfAbsentAsync` usa `When.NotExists` e devolve o resultado; vencido → `false` sem chamar o Redis.
 - `GetAsync` desserializa `CachedAccount` (com e sem conta) e retorna `default` para chave vazia.

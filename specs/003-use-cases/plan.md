@@ -4,12 +4,12 @@
 
 ## Summary
 
-Criar na KRT.Application os quatro casos de uso como classes simples com `ExecuteAsync`, os DTOs, as interfaces `ICacheService` e `IEventPublisher` e três exceções. Testar tudo com xUnit e NSubstitute, substituindo `IAccountRepository`, `ICacheService`, `TimeProvider` e `ILogger`.
+Criar na Application os quatro casos de uso como classes simples com `ExecuteAsync`, os DTOs, as interfaces `ICacheService` e `IEventPublisher` e três exceções. Testar tudo com xUnit e NSubstitute, substituindo `IAccountRepository`, `ICacheService`, `TimeProvider` e `ILogger`.
 
 ## Technical Context
 
 **Language/Version**: C# 12 / .NET 8
-**Primary Dependencies**: KRT.Domain; `Microsoft.Extensions.Logging.Abstractions` (Application); `NSubstitute` (Tests)
+**Primary Dependencies**: Domain; `Microsoft.Extensions.Logging.Abstractions` (Application); `NSubstitute` (Tests)
 **Testing**: xUnit + NSubstitute, `dotnet test`
 **Constraints**: Application → só Domain; sem MediatR, AutoMapper ou FluentValidation (constituição §3: nenhum resolve problema da spec)
 
@@ -30,7 +30,7 @@ Criar na KRT.Application os quatro casos de uso como classes simples com `Execut
 ### Estrutura
 
 ```text
-KRT.Application/
+Application/
 ├── Accounts/
 │   ├── CreateAccount.cs
 │   ├── GetAccount.cs
@@ -50,7 +50,7 @@ KRT.Application/
     ├── AccountNotFoundException.cs
     └── DuplicateCpfException.cs
 
-KRT.Tests/Application/
+Tests/Application/
 ├── CreateAccountTests.cs
 ├── GetAccountTests.cs
 ├── UpdateAccountTests.cs
@@ -141,9 +141,9 @@ Falhas de leitura/gravação no `GetAccount`: `catch (Exception ex)` exceto quan
 | PATCH/DELETE sobrescrevem o cache (resposta nova ou marca de excluída) e o GET só grava em chave vazia | Revisão do PR #2: remover a chave deixava um GET concorrente gravar a versão antiga até a meia-noite |
 | Data da alteração nunca anterior à última alteração | Revisão do PR #2: relógios de instâncias diferentes |
 
-## Testes (KRT.Tests/Application)
+## Testes (Tests/Application)
 
-Adicionar `NSubstitute` ao KRT.Tests. `TimeProvider` substituído com `Substitute.For<TimeProvider>()` e `GetUtcNow().Returns(...)`. CPFs de exemplo gerados por algoritmo.
+Adicionar `NSubstitute` ao Tests. `TimeProvider` substituído com `Substitute.For<TimeProvider>()` e `GetUtcNow().Returns(...)`. CPFs de exemplo gerados por algoritmo.
 
 - **CreateAccount**: grava a conta com `AccountCreated`; nome inválido e CPF inválido não consultam o repositório; CPF repetido lança `DuplicateCpfException` sem `AddAsync`; resposta com CPF mascarado.
 - **GetAccount**: hit não chama o repositório; marca de excluída → `AccountNotFoundException` sem repositório; miss busca e grava com `SetIfAbsentAsync`, chave e validade certas; `GetAsync` e `SetIfAbsentAsync` lançando → retorna pelo banco; ID inexistente lança e não grava.

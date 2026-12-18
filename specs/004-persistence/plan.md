@@ -4,18 +4,18 @@
 
 ## Summary
 
-Implementar `IAccountRepository` com EF Core 8 e Npgsql na KRT.Infrastructure, gravando a conta e o Outbox num único `SaveChanges`, com filtro global de exclusão lógica e índice único parcial de CPF. Gerar a migration inicial, aplicá-la ao subir a Api em Development e testar com testes unitários de modelo (sem banco) e testes de integração com Testcontainers.
+Implementar `IAccountRepository` com EF Core 8 e Npgsql na Infrastructure, gravando a conta e o Outbox num único `SaveChanges`, com filtro global de exclusão lógica e índice único parcial de CPF. Gerar a migration inicial, aplicá-la ao subir a Api em Development e testar com testes unitários de modelo (sem banco) e testes de integração com Testcontainers.
 
 ## Technical Context
 
 **Language/Version**: C# 12 / .NET 8
 **Primary Dependencies**:
-- KRT.Infrastructure: `Npgsql.EntityFrameworkCore.PostgreSQL` 8.x, `Microsoft.EntityFrameworkCore.Design` 8.x (`PrivateAssets=all`)
-- KRT.Api: `Microsoft.EntityFrameworkCore.Design` 8.x (startup project das migrations), `UserSecretsId`
+- Infrastructure: `Npgsql.EntityFrameworkCore.PostgreSQL` 8.x, `Microsoft.EntityFrameworkCore.Design` 8.x (`PrivateAssets=all`)
+- Api: `Microsoft.EntityFrameworkCore.Design` 8.x (startup project das migrations), `UserSecretsId`
 - Ferramenta local: `dotnet-ef` 8.x em `.config/dotnet-tools.json`
-- KRT.IntegrationTests (novo): xUnit, `Testcontainers.PostgreSql`
+- IntegrationTests (novo): xUnit, `Testcontainers.PostgreSql`
 **Storage**: PostgreSQL 16 (imagem `postgres:16-alpine` nos testes)
-**Testing**: `dotnet test KRT.Tests` (unitário, sem Docker); `dotnet test KRT.IntegrationTests` (Docker)
+**Testing**: `dotnet test Tests` (unitário, sem Docker); `dotnet test IntegrationTests` (Docker)
 **Constraints**: Domain sem atributos do EF (mapeamento só por Fluent API); sem senha no Git
 
 ## Constitution Check
@@ -25,7 +25,7 @@ Implementar `IAccountRepository` com EF Core 8 e Npgsql na KRT.Infrastructure, g
 | 1. Domain sem banco | Mapeamento em `IEntityTypeConfiguration` na Infrastructure; nenhum atributo no Domain | ✅ |
 | 1. Infrastructure implementa interfaces | `AccountRepository : IAccountRepository` | ✅ |
 | 3. Biblioteca só se resolve problema da spec | EF/Npgsql e Testcontainers estão no `docs/plan.md` ou foram decididos no clarify | ✅ |
-| 4. Testes unitários sem banco | Testes de modelo constroem o `DbContext` com `UseNpgsql` sem abrir conexão; os de banco ficam em KRT.IntegrationTests | ✅ |
+| 4. Testes unitários sem banco | Testes de modelo constroem o `DbContext` com `UseNpgsql` sem abrir conexão; os de banco ficam em IntegrationTests | ✅ |
 | 4. `dotnet test` não falha | Exige Docker rodando para o projeto de integração (ver analysis A1) | ⚠️ |
 | 5. CPF fora de logs | `EnableSensitiveDataLogging` desligado; `DuplicateCpfException` sem CPF | ✅ |
 | 5. Exclusão lógica | Repositório não tem `Remove`; filtro global | ✅ |
@@ -36,7 +36,7 @@ Implementar `IAccountRepository` com EF Core 8 e Npgsql na KRT.Infrastructure, g
 ### Estrutura
 
 ```text
-KRT.Infrastructure/
+Infrastructure/
 ├── Persistence/
 │   ├── KrtDbContext.cs
 │   ├── AccountConfiguration.cs
@@ -47,17 +47,17 @@ KRT.Infrastructure/
 │   └── Migrations/            (gerado: InitialCreate)
 └── DependencyInjection.cs     (AddInfrastructure)
 
-KRT.Api/
+Api/
 ├── Program.cs                 (AddInfrastructure + MigrateAsync em Development)
 ├── appsettings.json           (ConnectionStrings:Accounts sem senha)
-└── KRT.Api.csproj             (UserSecretsId, EF Design)
+└── Api.csproj             (UserSecretsId, EF Design)
 
-KRT.Tests/Infrastructure/
+Tests/Infrastructure/
 ├── AccountModelTests.cs
 ├── OutboxMessageFactoryTests.cs
 └── DuplicateCpfTranslationTests.cs
 
-KRT.IntegrationTests/          (novo, na solução)
+IntegrationTests/          (novo, na solução)
 ├── PostgresFixture.cs
 └── AccountRepositoryTests.cs
 ```
@@ -99,7 +99,7 @@ KRT.IntegrationTests/          (novo, na solução)
 ### Configuração e DI
 
 - `appsettings.json`: `"ConnectionStrings": { "Accounts": "Host=localhost;Port=5432;Database=krt;Username=krt" }`.
-- Senha: `dotnet user-secrets set "ConnectionStrings:Accounts" "...;Password=..."` no KRT.Api (dev); no container, `ConnectionStrings__Accounts`.
+- Senha: `dotnet user-secrets set "ConnectionStrings:Accounts" "...;Password=..."` no Api (dev); no container, `ConnectionStrings__Accounts`.
 - `AddInfrastructure(IConfiguration)`: `AddDbContext<KrtDbContext>(UseNpgsql(connectionString))`, `AddScoped<IAccountRepository, AccountRepository>()`, `AddSingleton(TimeProvider.System)`. Falha com mensagem clara se a connection string faltar.
 - `Program.cs`: `builder.Services.AddInfrastructure(builder.Configuration)`; em Development, `using var scope…; await db.Database.MigrateAsync()`.
 - Casos de uso e `ICacheService` não são registrados aqui (etapas 5 e 6).
@@ -111,23 +111,23 @@ docker run -d --name krt-postgres -e POSTGRES_USER=krt -e POSTGRES_DB=krt -e POS
 ```
 
 ```powershell
-dotnet user-secrets set "ConnectionStrings:Accounts" "Host=localhost;Port=5432;Database=krt;Username=krt;Password=<sua-senha>" --project KRT.Api
+dotnet user-secrets set "ConnectionStrings:Accounts" "Host=localhost;Port=5432;Database=krt;Username=krt;Password=<sua-senha>" --project Api
 ```
 
 ```powershell
-dotnet run --project KRT.Api --launch-profile http
+dotnet run --project Api --launch-profile http
 ```
 
 ### Migration
 
-`dotnet tool install dotnet-ef --version 8.*` como ferramenta local; `dotnet ef migrations add InitialCreate -p KRT.Infrastructure -s KRT.Api -o Persistence/Migrations`. Revisar o SQL (`dotnet ef migrations script`) quanto às aspas, ao índice filtrado e ao `jsonb`.
+`dotnet tool install dotnet-ef --version 8.*` como ferramenta local; `dotnet ef migrations add InitialCreate -p Infrastructure -s Api -o Persistence/Migrations`. Revisar o SQL (`dotnet ef migrations script`) quanto às aspas, ao índice filtrado e ao `jsonb`.
 
 ### Decisões
 
 | Decisão | Origem |
 |---|---|
 | Docker instalado pela usuária; migration aplicada em container | Clarify |
-| Testes de integração com Testcontainers em KRT.IntegrationTests | Clarify |
+| Testes de integração com Testcontainers em IntegrationTests | Clarify |
 | user-secrets + `ConnectionStrings__Accounts` | Clarify |
 | `MigrateAsync` ao subir em Development (único ambiente) | Clarify |
 | Mapeamento só por Fluent API com value converters | Plano: Domain sem dependência |
@@ -139,12 +139,12 @@ dotnet run --project KRT.Api --launch-profile http
 
 ## Testes
 
-**Unitários (KRT.Tests, adicionar referência à Infrastructure)**
+**Unitários (Tests, adicionar referência à Infrastructure)**
 - `AccountModelTests`: a partir de `new KrtDbContext(options UseNpgsql("Host=unused"))`.Model — tabela e colunas, `Status` como string, índice `IX_Accounts_Cpf` único com o filtro, filtro global presente, `DomainEvents` ignorado, `HolderName` com `FullName.MaxLength`, `Version` em `xmin` como token de concorrência, datas convertidas para UTC.
 - `OutboxMessageFactoryTests`: `Id = EventId`, `Type`, JSON camelCase com status em texto e sem `holderName`/`cpf`.
 - `DuplicateCpfTranslationTests`: `IsDuplicateCpf` verdadeiro para 23505 + `IX_Accounts_Cpf`, falso para outra constraint ou outro SqlState.
 
-**Integração (KRT.IntegrationTests, Docker)**
+**Integração (IntegrationTests, Docker)**
 - `PostgresFixture`: sobe `postgres:16-alpine`, aplica `MigrateAsync`, um `DbContext` novo por teste.
 - Add grava conta + 1 outbox; eventos limpos.
 - Update grava alteração + novo outbox; `UpdateAsync` com conta não rastreada lança sem gravar.
@@ -158,4 +158,4 @@ dotnet run --project KRT.Api --launch-profile http
 
 | Item | Por quê | Alternativa mais simples rejeitada |
 |---|---|---|
-| Projeto KRT.IntegrationTests | O índice parcial, o filtro e a transação só se provam no PostgreSQL real (pedido no clarify) | Provider InMemory/SQLite: não suportam o índice filtrado nem o 23505 do PostgreSQL |
+| Projeto IntegrationTests | O índice parcial, o filtro e a transação só se provam no PostgreSQL real (pedido no clarify) | Provider InMemory/SQLite: não suportam o índice filtrado nem o 23505 do PostgreSQL |

@@ -17,7 +17,7 @@ Empacotar a Api num `Dockerfile` multi-stage e subir Api, PostgreSQL, Redis e Ra
 | Regra | Como é atendida | Status |
 |---|---|---|
 | 5. Senhas fora do Git | `.env` ignorado; `.env.example` só com valores de exemplo | ✅ |
-| 5. Dados fictícios | Smoke test com o CPF de exemplo já usado no `KRT.Api.http` | ✅ |
+| 5. Dados fictícios | Smoke test com o CPF de exemplo já usado no `Api.http` | ✅ |
 | 3. Mais simples | Sem orquestrador, sem proxy, sem HTTPS no container | ✅ |
 | 4. `dotnet test` verde | Nenhum código de produção muda | ✅ |
 | 6. README explica como rodar | Fica para a etapa 9 (escopo) | — |
@@ -30,17 +30,17 @@ Empacotar a Api num `Dockerfile` multi-stage e subir Api, PostgreSQL, Redis e Ra
 .dockerignore
 .env.example
 docker-compose.yml
-KRT.Api/Dockerfile
+Api/Dockerfile
 docker/rabbitmq/rabbitmq.conf
 docker/rabbitmq/definitions.json
 ```
 
-### Dockerfile (`KRT.Api/Dockerfile`, contexto = raiz)
+### Dockerfile (`Api/Dockerfile`, contexto = raiz)
 
-1. `FROM sdk:8.0 AS build`: copia `global.json`, `KRT.sln` e os `.csproj` de Domain, Application, Infrastructure e Api; `dotnet restore KRT.Api/KRT.Api.csproj`; copia o código; `dotnet publish -c Release -o /app --no-restore`.
-2. `FROM aspnet:8.0`: copia `/app`; `USER $APP_UID` (usuário não-root da imagem); `ENV ASPNETCORE_HTTP_PORTS=8080`; `EXPOSE 8080`; `ENTRYPOINT ["dotnet", "KRT.Api.dll"]`.
+1. `FROM sdk:8.0 AS build`: copia `global.json`, `KRT.sln` e os `.csproj` de Domain, Application, Infrastructure e Api; `dotnet restore Api/Api.csproj`; copia o código; `dotnet publish -c Release -o /app --no-restore`.
+2. `FROM aspnet:8.0`: copia `/app`; `USER $APP_UID` (usuário não-root da imagem); `ENV ASPNETCORE_HTTP_PORTS=8080`; `EXPOSE 8080`; `ENTRYPOINT ["dotnet", "Api.dll"]`.
 
-`.dockerignore`: `**/bin`, `**/obj`, `.git`, `.vs`, `specs`, `docs`, `.env`, `KRT.Tests`, `KRT.IntegrationTests`.
+`.dockerignore`: `**/bin`, `**/obj`, `.git`, `.vs`, `specs`, `docs`, `.env`, `Tests`, `IntegrationTests`.
 
 ### docker-compose.yml
 
@@ -49,7 +49,7 @@ docker/rabbitmq/definitions.json
 | `postgres` | `postgres:16-alpine` | `POSTGRES_DB=krt`, `POSTGRES_USER=krt`, `POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?…}` | — | `pg_isready -U krt -d krt` | `pgdata` |
 | `redis` | `redis:7-alpine` | — | — | `redis-cli ping` | — |
 | `rabbitmq` | `rabbitmq:3-management` | `RABBITMQ_DEFAULT_USER=krt`, `RABBITMQ_DEFAULT_PASS=${RABBITMQ_PASSWORD:?…}` | `127.0.0.1:15672:15672` | `rabbitmq-diagnostics -q ping` | monta `docker/rabbitmq/*` (somente leitura) |
-| `api` | `build: { context: ., dockerfile: KRT.Api/Dockerfile }` | ver abaixo | `127.0.0.1:8080:8080` | — | — |
+| `api` | `build: { context: ., dockerfile: Api/Dockerfile }` | ver abaixo | `127.0.0.1:8080:8080` | — | — |
 
 Ambiente da `api`:
 
