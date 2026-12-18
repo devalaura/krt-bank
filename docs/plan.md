@@ -148,4 +148,4 @@ Cada etapa termina com `dotnet test` passando e um commit.
 - [x] 6. Cache com Redis
 - [x] 7. Outbox, worker e RabbitMQ
 - [x] 8. `docker-compose.yml` com a Api (e seu `Dockerfile`), PostgreSQL, Redis e RabbitMQ
-- [ ] 9. README
+- [x] 9. README
