@@ -124,7 +124,15 @@ No Linux ou macOS: `cp .env.example .env`.
 docker compose up -d --build
 ```
 
-3. Use:
+3. Confira que tudo subiu. A `api` só abre depois que PostgreSQL, Redis e RabbitMQ estiverem `healthy`, então pode levar alguns segundos:
+
+```powershell
+docker compose ps
+```
+
+Se a `api` ficar reiniciando, veja o motivo com `docker compose logs api`.
+
+4. Use:
 
 | O quê | Endereço |
 |---|---|
@@ -138,7 +146,53 @@ O compose cria o exchange `krt.accounts` e as filas de exemplo `fraud-prevention
 
 Para parar, `docker compose down`. Para apagar também os dados, `docker compose down -v`.
 
-> O PostgreSQL só lê `POSTGRES_PASSWORD` quando o volume `pgdata` é criado. Se trocar a senha no `.env` depois, rode `docker compose down -v` (apaga os dados).
+> O PostgreSQL só lê `POSTGRES_PASSWORD` quando o volume `pgdata` é criado. Se trocar a senha no `.env` depois, rode `docker compose down -v` (apaga os dados). Quando isso não é feito, a API não sobe e o log mostra `password authentication failed for user "krt"`. Para manter os dados, troque a senha dentro do banco (use a mesma senha do `.env`) e reinicie a API:
+>
+> ```powershell
+> docker compose exec postgres psql -U krt -d krt -c "ALTER USER krt PASSWORD 'SUA_SENHA';"
+> docker compose restart api
+> ```
+
+### Verificando os dados no banco
+
+O PostgreSQL não é publicado na máquina, então a consulta é feita por dentro do container, com o `psql`. As tabelas são `Accounts` (as contas) e `OutboxMessages` (os eventos a publicar). Os nomes têm letra maiúscula e por isso **precisam de aspas duplas** no SQL.
+
+No PowerShell, passe o SQL pela entrada do `psql`, com aspas simples por fora. Assim o PowerShell não mexe nas aspas duplas:
+
+```powershell
+'SELECT * FROM "Accounts";' | docker compose exec -T postgres psql -U krt -d krt
+```
+
+```powershell
+'SELECT * FROM "OutboxMessages";' | docker compose exec -T postgres psql -U krt -d krt
+```
+
+```powershell
+'SELECT COUNT(*) FROM "Accounts";' | docker compose exec -T postgres psql -U krt -d krt
+```
+
+Para explorar de forma interativa, abra o `psql`:
+
+```powershell
+docker compose exec postgres psql -U krt -d krt
+```
+
+| Comando | O que faz |
+|---|---|
+| `\dt` | Lista as tabelas |
+| `\d "Accounts"` | Mostra as colunas de uma tabela |
+| `\x` | Alterna a exibição de cada linha na vertical, útil para tabelas largas |
+| `\q` | Sai |
+
+O que esperar dos dados:
+
+- **CPF sem máscara.** A coluna `Cpf` guarda os 11 dígitos, porque o índice único `IX_Accounts_Cpf` precisa do valor completo. A máscara (`***.456.789-**`) só existe nas respostas da API; logs, eventos e chaves de cache também não levam o CPF. Quem tem acesso ao banco vê os CPFs.
+- **Exclusão lógica.** Uma conta excluída continua na tabela, com `DeletedAt` preenchido e `Status` `Inactive`. Ela aparece nas consultas ao banco, mas não na API.
+- **Outbox.** Cada criação, atualização ou exclusão grava uma linha em `OutboxMessages`. O `OutboxWorker` publica a linha no RabbitMQ em até 5 segundos e preenche `ProcessedAt`. Linhas sem `ProcessedAt` ainda estão pendentes.
+
+Se preferir uma ferramenta gráfica (DBeaver, pgAdmin), publique a porta no serviço `postgres` do `docker-compose.yml` com `ports: ["127.0.0.1:5432:5432"]` e conecte em `localhost:5432`, banco `krt`, usuário `krt` e a senha do `.env`. Se a 5432 já estiver ocupada, troque o lado esquerdo, por exemplo `127.0.0.1:5433:5432`.
+
+No modo local (`dotnet run`), o container se chama `krt-postgres`: use `docker exec -i krt-postgres psql -U krt -d krt` no lugar de `docker compose exec -T postgres psql -U krt -d krt`.
 
 ### Localmente com `dotnet run`
 
