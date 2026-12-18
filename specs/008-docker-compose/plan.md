@@ -60,11 +60,11 @@ ConnectionStrings__Messaging: amqp://krt:${RABBITMQ_PASSWORD:?…}@rabbitmq:5672
 ASPNETCORE_ENVIRONMENT: Development   # aplica a migration e liga o Swagger (FR-006)
 ```
 
-`depends_on` com `condition: service_healthy` nos três. Sem `container_name` (o Compose gera `krt-postgres-1` etc.), então não há conflito com os containers manuais `krt-postgres`/`krt-redis`/`krt-rabbitmq`; o nome do projeto fica `krt` (pasta).
+`depends_on` com `condition: service_healthy` nos três. Todos os serviços com `restart: unless-stopped`. Sem `container_name` (o Compose gera `krt-postgres-1` etc.), então não há conflito com os containers manuais `krt-postgres`/`krt-redis`/`krt-rabbitmq`; o nome do projeto fica `krt` (pasta).
 
 ### RabbitMQ pré-definido
 
-- `rabbitmq.conf`: `definitions.import_backend = local_filesystem`, `definitions.local.path = /etc/rabbitmq/definitions.json`, `definitions.skip_if_unchanged = true`.
+- `rabbitmq.conf`: `definitions.import_backend = local_filesystem`, `definitions.local.path = /etc/rabbitmq/definitions.json`. Sem `definitions.skip_if_unchanged`: o arquivo é regravado a cada subida (salt novo), então seria importado de qualquer jeito.
 - `definitions.json` (sem usuários nem senhas): vhost `/`; exchange `krt.accounts` (topic, durável); filas `fraud-prevention` e `cards` (duráveis); bindings `krt.accounts → fila` com `account.#`.
 - O `ExchangeDeclareAsync` da Api (etapa 7) é idempotente com os mesmos parâmetros.
 - Risco a verificar na implementação: com definições importadas na subida, o RabbitMQ pode não criar o usuário padrão (`RABBITMQ_DEFAULT_USER`). Se acontecer, o usuário `krt` entra no `definitions.json` com `password_hash` gerado a partir do `.env` por um passo de inicialização. Ver analysis A2.
@@ -72,9 +72,10 @@ ASPNETCORE_ENVIRONMENT: Development   # aplica a migration e liga o Swagger (FR-
 ### .env.example
 
 ```dotenv
-# Copie para .env e troque os valores. Use só letras e números (a senha entra numa URI).
-POSTGRES_PASSWORD=change-me-postgres
-RABBITMQ_PASSWORD=change-me-rabbitmq
+# Copie para .env e troque os valores. Use só letras e números (as duas senhas entram em connection strings).
+# Trocar a senha do PostgreSQL depois exige "docker compose down -v" (apaga os dados) ou ALTER USER.
+POSTGRES_PASSWORD=changeMePostgres1
+RABBITMQ_PASSWORD=changeMeRabbitmq1
 ```
 
 ### FR-006 — criação das tabelas (decidido: opção A)
@@ -115,3 +116,9 @@ Sem testes automatizados novos (a etapa não muda regra de negócio). Verificaç
 - A2 confirmado: com as definições importadas, o RabbitMQ não cria usuário (login 401). O `docker-compose.yml` acrescenta o usuário `krt` às definições na inicialização do container, com o hash da senha do `.env`; `RABBITMQ_DEFAULT_USER` não é usado.
 - A `api` ganhou um healthcheck de porta, para os quatro serviços ficarem `healthy` (US1.1).
 - `.gitattributes` mantém LF nos arquivos de `docker/rabbitmq/`.
+
+## Code review 2026-12-18
+
+- `restart: unless-stopped` em todos os serviços: a Api não fica parada depois de uma falha.
+- `definitions.skip_if_unchanged` removido: o salt aleatório muda o arquivo a cada subida.
+- `.env.example`: exemplos só com letras e números; aviso de que as duas senhas entram em connection strings e de como trocar a senha do PostgreSQL depois da primeira subida.

@@ -36,7 +36,8 @@ Fora: README (etapa 9), mudanças de regra de negócio, ambiente de produção.
 
 - A Api só inicia depois que PostgreSQL, Redis e RabbitMQ estão saudáveis.
 - Redis ou RabbitMQ parados com o compose no ar: a Api segue respondendo (comportamento das etapas 6 e 7).
-- Senha com caracteres especiais quebraria a URI do RabbitMQ: o `.env.example` orienta usar só letras e números.
+- Senha com caracteres especiais quebraria a connection string do PostgreSQL ou a URI do RabbitMQ: o `.env.example` orienta usar só letras e números.
+- O PostgreSQL só usa a senha do `.env` ao criar o volume; para trocá-la depois, `docker compose down -v` (apaga os dados) ou `ALTER USER`.
 
 ## Requirements *(mandatory)*
 
